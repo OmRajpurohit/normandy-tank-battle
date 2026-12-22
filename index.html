@@ -459,7 +459,7 @@
             <button type="button" class="mp-big create" id="mpCreate">＋ Create room<small>One tap — get a code to share</small></button>
             <button type="button" class="mp-big join" id="mpShowJoin">Join room<small>Enter a friend's code</small></button>
           </div>
-          <p class="hint" style="text-align:center; margin-top:14px">Teams (Red vs Blue, first to 30) with AI fill by default — change it inside the room.</p>
+          <p class="hint" style="text-align:center; margin-top:14px">Up to 8 players per room. Teams (Red vs Blue, first to 30) with AI fill by default — change it inside the room.</p>
         </div>
 
         <div id="mpJoinPanel" class="hidden" style="text-align:center">
@@ -482,13 +482,13 @@
             <div class="roomcode" id="mpRoomCode">·····</div>
             <div class="share-row">
               <button type="button" class="btn orange" id="mpCopy">📋 Copy code</button>
-              <button type="button" class="btn primary" id="mpCopyInvite">🔗 Copy invite link</button>
+              <button type="button" class="btn primary" id="mpCopyInvite">🔗 Copy invite</button>
               <button type="button" class="btn hidden" id="mpShare">Share…</button>
             </div>
             <p class="hint" id="mpRoomPhase" style="margin-top:10px"></p>
           </div>
 
-          <h3>Players</h3>
+          <h3>Players <span class="hint" id="mpPlayerCount"></span></h3>
           <div class="players" id="mpPlayers"></div>
 
           <div class="tank-summary">
@@ -540,7 +540,7 @@
             <div class="row" style="margin-top:12px">
               <button type="button" class="switch" id="mpAutoBalance" aria-pressed="true"><span class="track"></span>Auto-balance teams at start</button>
             </div>
-            <p class="hint" style="margin-top:10px">Friendly fire is off in Teams mode. Hold <strong>X</strong> (controller) or <strong>R</strong> to repair slowly; repair kits refill 60% HP. Both players need internet; the host should keep their tab active.</p>
+            <p class="hint" style="margin-top:10px">Friendly fire is off in Teams mode. Hold <strong>X</strong> (controller) or <strong>R</strong> to repair slowly; repair kits refill 60% HP. Everyone needs internet; the host should keep their tab active. Up to 8 human players — AI fill only takes the remaining tank slots.</p>
           </div>
         </div>
       </div>
@@ -6607,6 +6607,7 @@ function frame() {
    ================================================================ */
 const MP_VERSION = 1;
 const MP_MAX_HUMANS = 8;
+const MP_MAX_TANKS = 12; // humans + AI cap; AI fill yields as humans join
 const MP_FFA_COLORS = ["#2e86c1","#c0392b","#27ae60","#e67e22","#8e44ad","#16a085","#d4ac0d","#d6336c","#5d8a2e","#7d6608","#1a5276","#922b21"];
 const MP_DIFFS = { easy:{dmg:0.68,hp:0.85,err:1.55}, normal:{dmg:1,hp:1,err:1}, hard:{dmg:1.3,hp:1.22,err:0.62} };
 const MP = {
@@ -6623,6 +6624,8 @@ const MP = {
   view: "choice", lastAction: null, lastCode: "",
   endAwarded: false, rematchReqs: new Set(), leaving: false,
   lastLobbyBroadcast: 0, syncTimer: 0,
+  clientId: "c" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+  joinAttempt: 0, joinCode: "", helloTimer: 0, brokerTimer: 0, brokerTries: 0,
 };
 function mpAllyView(b) {
   if (MP.active) return MP.settings.teams && b.team === G.team;
@@ -6641,11 +6644,12 @@ function mpSetStatus(text, kind) {
   const retry = $("mpRetry");
   if (retry) retry.classList.toggle("on", kind === "bad" && !!MP.lastAction && !MP.active && !MP.creating && !MP.joining);
 }
-function mpInviteLink(code) {
-  try {
-    const base = location.href.split("#")[0].split("?")[0];
-    return base + "?room=" + encodeURIComponent(code || MP.code);
-  } catch (e) { return ""; }
+function mpInviteText(code) {
+  // Invite by room code, not by page URL: the code works wherever the
+  // game is opened (downloaded file, live link, or inside an app).
+  return "Join my Normandy Tank Battle room: " + (code || MP.code) +
+    " — open the game, tap Multiplayer → Join room, and enter the code. Up to " +
+    MP_MAX_HUMANS + " players!";
 }
 async function mpCopyText(text, okMsg) {
   try {
@@ -6674,15 +6678,26 @@ function mpGenCode() {
   for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return code;
 }
-function mpPeerOptions() {
-  return {
-    debug: 0,
-    config: { iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun.cloudflare.com:3478" },
-    ] },
-  };
+function mpPeerOptions(relayOnly) {
+  // NOTE: passing config.iceServers REPLACES PeerJS's defaults, so the
+  // TURN relay servers PeerJS ships with must be listed explicitly.
+  // STUN-only meant players behind symmetric NAT / mobile CGNAT could
+  // never connect at all, however many slots the room had free.
+  const config = { iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+    { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478",
+             "turn:eu-0.turn.peerjs.com:3478?transport=tcp",
+             "turn:us-0.turn.peerjs.com:3478?transport=tcp"],
+      username: "peerjs", credential: "peerjsp" },
+  ] };
+  if (relayOnly) config.iceTransportPolicy = "relay";
+  return { debug: 0, config };
+}
+function mpEffectiveAiCount() {
+  if (!MP.settings.aiFill) return 0;
+  return Math.max(0, Math.min(MP.settings.aiCount || 0, MP_MAX_TANKS - MP.players.length));
 }
 function mpPeerAvailable() {
   return typeof window.Peer === "function" && typeof RTCPeerConnection === "function";
@@ -6709,11 +6724,16 @@ function mpRenderRoom() {
   if (!MP.active) return;
   $("mpRoomCode").textContent = MP.code || "·····";
   const guestCount = MP.players.filter((pl) => !pl.host).length;
+  const countLabel = MP.players.length + "/" + MP_MAX_HUMANS;
+  const pc = $("mpPlayerCount");
+  if (pc) pc.textContent = countLabel + (MP.players.length >= MP_MAX_HUMANS ? " — room full" : "");
   $("mpRoomPhase").textContent = MP.role === "host"
     ? (guestCount === 0
-      ? "Waiting for friends — share the code or invite link. You can also start now vs AI."
-      : "Connected ✓ — " + guestCount + " friend" + (guestCount > 1 ? "s" : "") + " in. Press START BATTLE when ready.")
-    : "Connected ✓ — the host starts the match.";
+      ? "Waiting for friends — share the code or invite (up to " + MP_MAX_HUMANS + " players). You can also start now vs AI."
+      : "Connected ✓ — Players " + countLabel + ". " +
+        (MP.players.length >= MP_MAX_HUMANS ? "Room full. " : "Share the code to invite more. ") +
+        "Press START BATTLE when ready.")
+    : "Connected ✓ — Players " + countLabel + " · the host starts the match.";
   const me = mpLocalPlayer();
   $("mpPlayers").innerHTML = MP.players.map((pl, i) => {
     const color = MP.settings.teams ? TEAM_COLORS[pl.team] : MP_FFA_COLORS[i % MP_FFA_COLORS.length];
@@ -6758,14 +6778,17 @@ function mpRenderRoom() {
   const guests = MP.players.filter((pl) => !pl.host).length;
   const notReady = MP.players.filter((pl) => !pl.host && !pl.ready).length;
   const canStart = isHost && MP.phase === "lobby" &&
-    (guests >= 1 || (MP.settings.aiFill && MP.settings.aiCount > 0));
+    (guests >= 1 || mpEffectiveAiCount() > 0);
   $("mpStart").classList.toggle("hidden", !isHost);
   $("mpStart").disabled = !canStart;
   $("mpSettingsNote").textContent =
     mapById(MP.settings.mapId).icon + " " + mapById(MP.settings.mapId).name + " · " +
     (MP.settings.teams ? "Teams · first team to " : "Free-for-all · first player to ") +
     MP.settings.killTarget + " kills" +
-    (MP.settings.aiFill ? " · " + MP.settings.aiCount + " AI (" + MP.settings.aiDiff + ")" : " · humans only") +
+    (MP.settings.aiFill
+      ? " · " + mpEffectiveAiCount() + " AI (" + MP.settings.aiDiff + ")" +
+        (mpEffectiveAiCount() < MP.settings.aiCount ? " — AI fill yields to humans" : "")
+      : " · humans only") +
     (!isHost ? " · tap Ready and wait for the host"
       : guests === 0 ? " · waiting for friends"
       : notReady ? " · " + notReady + " not ready yet (you can still start)"
@@ -6849,12 +6872,31 @@ function mpResetNetState() {
   MP.pingMs = null; MP.entities = []; MP.viewEntities = []; MP.viewMap = new Map();
   MP.snapPrev = null; MP.snapCurr = null; MP.pred = null; MP.endInfo = null;
   MP.joining = false; MP.creating = false; MP.leaving = false;
-  clearTimeout(MP.joinTimer);
+  MP.joinAttempt = 0; MP.brokerTries = 0;
+  clearTimeout(MP.joinTimer); clearInterval(MP.helloTimer); clearTimeout(MP.brokerTimer);
 }
 function mpDestroyPeer() {
   const peer = MP.peer;
   MP.peer = null;
   if (peer) { try { peer.destroy(); } catch (e) { /* ignore */ } }
+}
+function mpBrokerReconnect(peer) {
+  // Broker socket dropped: existing WebRTC links stay up, but nobody new
+  // can join until we re-register. Retry with backoff; the peer 'open'
+  // handler (guarded to run setup only once) clears the status.
+  if (!peer || peer.destroyed || MP.peer !== peer || MP.leaving) return;
+  clearTimeout(MP.brokerTimer);
+  MP.brokerTimer = setTimeout(() => {
+    if (!MP.active || MP.peer !== peer || peer.destroyed || MP.leaving) return;
+    if (!peer.disconnected) return; // already back
+    if (MP.brokerTries >= 10) {
+      mpSetStatus("Still can't reach the signaling broker — connected players stay in, but new players can't join until it reconnects. Check the host connection.", "bad");
+      return;
+    }
+    MP.brokerTries++;
+    try { peer.reconnect(); } catch (e) { /* retry below */ }
+    mpBrokerReconnect(peer);
+  }, MP.brokerTries === 0 ? 600 : 3000);
 }
 function mpCreateRoom() {
   if (MP.active || MP.creating || MP.joining) return;
@@ -6867,7 +6909,7 @@ function mpCreateRoom() {
   saveSettings();
   MP.lastAction = "create";
   MP.settings = { teams: true, autoBalance: true, aiFill: true, aiCount: 4,
-    aiDiff: settings.difficulty, killTarget: 30 };
+    aiDiff: settings.difficulty, killTarget: 30, mapId: settings.mapId };
   MP.creating = true; MP.createAttempts = 0;
   mpSetStatus("Creating room…");
   mpRenderRoom();
@@ -6884,21 +6926,36 @@ function mpTryCreate() {
     return;
   }
   MP.peer = peer;
+  let opened = false;
   peer.on("open", () => {
+    MP.brokerTries = 0;
+    if (opened) {
+      // Broker reconnect re-emits 'open'. NEVER reset the roster here:
+      // doing so orphaned every connected guest and reused guest ids,
+      // so the room broke for everyone beyond the host.
+      if (MP.active && MP.role === "host") {
+        mpSetStatus("Reconnected ✓ Room " + MP.code + " is open again — Players " +
+          MP.players.length + "/" + MP_MAX_HUMANS + ", friends can join.", "good");
+        mpBroadcastLobby();
+      }
+      return;
+    }
+    opened = true;
     MP.creating = false;
     MP.active = true; MP.role = "host"; MP.code = code; MP.phase = "lobby";
     MP.myId = "host"; MP.guestSeq = 0;
     MP.settings.aiDiff = settings.difficulty;
     MP.players = [{ id: "host", name: mpMyName(), tankId: settings.tankId, team: settings.team, ready: true, host: true, ping: null }];
     mpRememberCode(code);
-    mpSetStatus("Room ready ✓ Waiting for friends — share the code or invite link.", "good");
+    mpSetStatus("Room ready ✓ Waiting for friends — share the code or invite (up to " + MP_MAX_HUMANS + " players).", "good");
     mpRenderRoom();
   });
   peer.on("connection", (conn) => mpHostOnConn(conn));
   peer.on("disconnected", () => {
     if (MP.active && MP.role === "host") {
-      mpSetStatus("Lost contact with the signaling broker — reconnecting… (players already connected stay in the game)", "bad");
-      try { peer.reconnect(); } catch (e) { /* ignore */ }
+      mpSetStatus("Lost contact with the signaling broker — reconnecting… (players already connected stay in; new joins pause until it is back)", "bad");
+      MP.brokerTries = 0;
+      mpBrokerReconnect(peer);
     }
   });
   peer.on("error", (err) => {
@@ -6907,6 +6964,15 @@ function mpTryCreate() {
       MP.createAttempts++;
       try { peer.destroy(); } catch (e) { /* ignore */ }
       mpTryCreate();
+      return;
+    }
+    if (MP.active && MP.role === "host") {
+      // e.g. broker socket error mid-room: keep the room, re-register.
+      if (type === "network" || type === "socket-error" || type === "socket-closed" ||
+          type === "server-error" || type === "unavailable-id") {
+        mpSetStatus("Signaling hiccup (" + type + ") — reconnecting so new players can join…", "bad");
+        mpBrokerReconnect(peer);
+      }
       return;
     }
     if (!MP.active) {
@@ -6937,12 +7003,20 @@ function mpJoinRoom() {
   saveSettings();
   MP.lastAction = "join";
   MP.view = "join";
+  MP.joinCode = code;
+  MP.joinAttempt = 0;
   mpRememberCode(code);
   MP.joining = true;
-  mpSetStatus("Joining room " + code + "…");
+  mpJoinAttempt(code, false);
+}
+function mpJoinAttempt(code, relayOnly) {
+  MP.joinAttempt++;
+  mpSetStatus(relayOnly
+    ? "Direct connection didn't get through — retrying room " + code + " via relay server…"
+    : "Joining room " + code + "…");
   mpRenderRoom();
   let peer;
-  try { peer = new window.Peer(mpPeerOptions()); }
+  try { peer = new window.Peer(mpPeerOptions(relayOnly)); }
   catch (e) {
     MP.joining = false;
     mpSetStatus("Couldn't start multiplayer in this browser (" + (e.message || e) + "). Try Chrome or Edge.", "bad");
@@ -6950,39 +7024,95 @@ function mpJoinRoom() {
     return;
   }
   MP.peer = peer;
-  let welcomed = false;
-  MP.joinTimer = setTimeout(() => {
-    if (welcomed || MP.active) return;
+  let welcomed = false, settled = false;
+  const failAttempt = (reason) => {
+    if (settled || welcomed || MP.active) return;
+    settled = true;
+    clearTimeout(MP.joinTimer); clearInterval(MP.helloTimer);
+    if (MP.peer === peer) mpDestroyPeer();
+    if (MP.joinAttempt < 2) {
+      // One automatic retry, forced through the TURN relay: this is the
+      // path that works on mobile data / strict NAT where direct fails.
+      setTimeout(() => { if (MP.joining && !MP.active) mpJoinAttempt(code, true); },
+        reason === "peer-unavailable" ? 1200 : 300);
+      if (reason === "peer-unavailable") {
+        mpSetStatus("Room " + code + " not found yet — the host may be reconnecting. Retrying via relay…");
+        mpRenderRoom();
+      }
+      return;
+    }
     MP.joining = false;
-    mpDestroyPeer();
-    mpSetStatus("Couldn't connect to room " + code + ". Check the code, make sure the host still has the room open, then try again.", "bad");
+    mpSetStatus(reason === "peer-unavailable"
+      ? "Room not found — check the code " + code + ", and make sure the host still has the room open (host tab active), then tap Try again."
+      : "Couldn't connect to room " + code + " even via relay. Your network may block WebRTC — try switching Wi-Fi/mobile data, make sure the host tab is open, then tap Try again.", "bad");
     mpRenderRoom();
-  }, 16000);
+  };
+  MP.joinTimer = setTimeout(() => failAttempt("timeout"), 18000);
+  let opened = false;
   peer.on("open", () => {
+    MP.brokerTries = 0;
+    if (opened) {
+      // Broker reconnect: do NOT open a second connection / duplicate hello.
+      if (MP.active && MP.role === "guest" && MP.phase === "lobby") {
+        mpSetStatus("Reconnected ✓ Joined room " + MP.code + " — tap Ready and wait for the host.", "good");
+        mpRenderRoom();
+      }
+      return;
+    }
+    opened = true;
     const conn = peer.connect("normandy-tank-" + code, {
       reliable: true, serialization: "json",
       metadata: { game: "normandy-tank", v: MP_VERSION },
     });
     MP.hostConn = conn;
+    const sendHello = () => mpSend(conn, { t: "hello", v: MP_VERSION, clientId: MP.clientId,
+      name: mpMyName(), tankId: settings.tankId, team: settings.team });
     conn.on("open", () => {
-      mpSend(conn, { t: "hello", v: MP_VERSION, name: mpMyName(), tankId: settings.tankId, team: settings.team });
+      sendHello();
+      // Resend until welcomed: a single lost hello must not strand a joiner.
+      clearInterval(MP.helloTimer);
+      MP.helloTimer = setInterval(() => { if (!welcomed && !MP.active) sendHello(); }, 2500);
     });
     conn.on("data", (msg) => {
-      if (msg && msg.t === "welcome") welcomed = true;
+      if (msg && (msg.t === "welcome" || msg.t === "error")) {
+        welcomed = msg.t === "welcome";
+        settled = true;
+        clearTimeout(MP.joinTimer); clearInterval(MP.helloTimer);
+      }
       mpGuestOnData(msg);
     });
-    conn.on("close", () => mpGuestConnClosed());
-    conn.on("error", () => mpGuestConnClosed());
+    conn.on("close", () => { if (MP.hostConn === conn) mpGuestConnClosed(); });
+    conn.on("error", () => { if (MP.hostConn === conn && MP.active) mpGuestConnClosed(); });
+    // Surface ICE failure fast instead of waiting out the join timer.
+    try {
+      const pc = conn.peerConnection;
+      if (pc && pc.addEventListener) pc.addEventListener("iceconnectionstatechange", () => {
+        if (pc.iceConnectionState === "failed") failAttempt("ice-failed");
+      });
+    } catch (e) { /* diagnostics only */ }
   });
   peer.on("disconnected", () => {
-    if (MP.active && MP.role === "guest") { try { peer.reconnect(); } catch (e) { /* ignore */ } }
+    if (MP.active && MP.role === "guest") {
+      if (MP.phase === "lobby") mpSetStatus("Lost contact with the signaling broker — reconnecting… (you stay in the room)", "bad");
+      MP.brokerTries = 0;
+      mpBrokerReconnect(peer);
+    }
   });
   peer.on("error", (err) => {
     const type = err && err.type ? err.type : "";
-    if (!MP.active && !welcomed) {
-      clearTimeout(MP.joinTimer);
+    if (settled && !MP.active) return; // stale peer from a previous attempt
+    if (MP.active) {
+      if (type === "network" || type === "socket-error" || type === "socket-closed" || type === "server-error") {
+        mpBrokerReconnect(peer);
+      }
+      return;
+    }
+    if (!welcomed) {
+      if (type === "peer-unavailable") { failAttempt("peer-unavailable"); return; }
+      settled = true;
+      clearTimeout(MP.joinTimer); clearInterval(MP.helloTimer);
       MP.joining = false;
-      mpDestroyPeer();
+      if (MP.peer === peer) mpDestroyPeer();
       mpSetStatus(mpBrokerErrorText(type, err), "bad");
       mpRenderRoom();
     }
@@ -7035,31 +7165,55 @@ function mpHostOnConn(conn) {
         setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 200);
         return;
       }
-      if (MP.players.length >= MP_MAX_HUMANS) {
-        mpSend(conn, { t: "error", message: "That room is full (" + MP_MAX_HUMANS + " players)." });
+      // Same device rejoining (retry / reconnect): reuse its slot instead
+      // of counting a phantom extra player toward the cap.
+      const existing = msg.clientId
+        ? MP.players.find((pl) => !pl.host && pl.clientId === msg.clientId) : null;
+      if (!existing && MP.players.length >= MP_MAX_HUMANS) {
+        mpSend(conn, { t: "error", message: "Room full (" + MP_MAX_HUMANS + "/" + MP_MAX_HUMANS +
+          ") — that room already has " + MP_MAX_HUMANS + " players. Ask the host to tell you when a slot frees up, then tap Try again." });
         setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 200);
         return;
       }
-      playerId = "g" + (++MP.guestSeq);
-      const taken = new Set(MP.players.map((pl) => pl.name.toLowerCase()));
-      const player = {
-        id: playerId,
-        name: mpSanitizeName(msg.name, taken),
-        tankId: tankById(msg.tankId).id,
-        team: msg.team === "red" ? "red" : "blue",
-        ready: false, host: false, ping: null,
-      };
-      MP.players.push(player);
-      MP.conns.set(playerId, conn);
+      let player;
+      if (existing) {
+        player = existing;
+        playerId = player.id;
+        const oldConn = MP.conns.get(playerId);
+        player.name = mpSanitizeName(msg.name,
+          new Set(MP.players.filter((pl) => pl.id !== playerId).map((pl) => pl.name.toLowerCase())));
+        player.tankId = tankById(msg.tankId).id;
+        if (MP.phase === "lobby") player.team = msg.team === "red" ? "red" : "blue";
+        player.lastSeen = performance.now();
+        MP.conns.set(playerId, conn);
+        if (oldConn && oldConn !== conn) { try { oldConn.close(); } catch (e) { /* ignore */ } }
+      } else {
+        playerId = "g" + (++MP.guestSeq);
+        const taken = new Set(MP.players.map((pl) => pl.name.toLowerCase()));
+        player = {
+          id: playerId, clientId: msg.clientId || null,
+          name: mpSanitizeName(msg.name, taken),
+          tankId: tankById(msg.tankId).id,
+          team: msg.team === "red" ? "red" : "blue",
+          ready: false, host: false, ping: null, lastSeen: performance.now(),
+        };
+        MP.players.push(player);
+        MP.conns.set(playerId, conn);
+      }
       mpSend(conn, { t: "welcome", yourId: playerId, lobby: mpLobbyState() });
       if (MP.phase === "match" || MP.phase === "ended") {
-        // late join straight into the running match
-        mpHostAddEntityForPlayer(player);
+        // late join straight into the running match (rejoin reuses its tank)
+        if (!MP.entities.some((e) => e.id === playerId)) mpHostAddEntityForPlayer(player);
+        else {
+          const ent = MP.entities.find((e) => e.id === playerId);
+          ent.human = true; ent.isAI = false; ent.name = player.name;
+          ent.input = mpZeroInput(); ent.lastInputAt = performance.now();
+        }
         mpSend(conn, mpStartMessageFor(playerId));
         if (MP.phase === "ended" && MP.endInfo) mpSend(conn, { t: "end", end: MP.endInfo });
-        mpFeed("🌐 " + player.name + " joined the battle!");
+        mpFeed("🌐 " + player.name + " joined the battle! Players " + MP.players.length + "/" + MP_MAX_HUMANS);
       } else {
-        mpSetStatus(player.name + " joined the room.", "good");
+        mpSetStatus(player.name + " joined the room — Players " + MP.players.length + "/" + MP_MAX_HUMANS + ".", "good");
       }
       mpBroadcastLobby();
       return;
@@ -7067,7 +7221,9 @@ function mpHostOnConn(conn) {
     if (!playerId) return;
     mpHostOnGuestData(playerId, conn, msg);
   });
-  const gone = () => { if (playerId) mpHostRemovePlayer(playerId); };
+  const gone = () => {
+    if (playerId && MP.conns.get(playerId) === conn) mpHostRemovePlayer(playerId);
+  };
   conn.on("close", gone);
   conn.on("error", gone);
 }
@@ -7099,6 +7255,7 @@ function mpHostRemovePlayer(playerId) {
 function mpHostOnGuestData(playerId, conn, msg) {
   const player = MP.players.find((pl) => pl.id === playerId);
   if (!player) return;
+  player.lastSeen = performance.now();
   switch (msg.t) {
     case "update": {
       if (MP.phase === "lobby") {
@@ -7151,7 +7308,7 @@ function mpGuestOnData(msg) {
   if (!msg || typeof msg !== "object") return;
   switch (msg.t) {
     case "welcome": {
-      clearTimeout(MP.joinTimer);
+      clearTimeout(MP.joinTimer); clearInterval(MP.helloTimer);
       MP.joining = false;
       MP.active = true; MP.role = "guest"; MP.myId = msg.yourId;
       MP.phase = "lobby";
@@ -7159,7 +7316,7 @@ function mpGuestOnData(msg) {
       const me = mpLocalPlayer();
       if (me) { settings.team = me.team; settings.tankId = me.tankId; renderLobby(); }
       mpRememberCode(MP.code);
-      mpSetStatus("Connected ✓ Joined room " + MP.code + " — tap Ready and wait for the host.", "good");
+      mpSetStatus("Connected ✓ Joined room " + MP.code + " — Players " + MP.players.length + "/" + MP_MAX_HUMANS + ". Tap Ready and wait for the host.", "good");
       mpRenderRoom();
       break;
     }
@@ -7184,14 +7341,18 @@ function mpGuestOnData(msg) {
     case "hostLeft":
       mpGuestConnClosed();
       break;
-    case "error":
-      clearTimeout(MP.joinTimer);
+    case "error": {
+      clearTimeout(MP.joinTimer); clearInterval(MP.helloTimer);
+      const code = MP.joinCode || MP.code;
       MP.joining = false;
       mpDestroyPeer();
       mpResetNetState();
+      MP.view = "join";
+      if (code) $("mpJoinCode").value = code;
       mpSetStatus(msg.message || "Couldn't join that room.", "bad");
       mpRenderRoom();
       break;
+    }
     case "ping":
       if (MP.hostConn) mpSend(MP.hostConn, { t: "pong", at: msg.at });
       break;
@@ -7261,6 +7422,18 @@ function mpApplyEvent(ev) {
 setInterval(() => {
   if (!MP.active) return;
   const now = performance.now();
+  if (MP.role === "host") {
+    // A guest whose device vanished (no close event) must not hold a
+    // slot forever. Pong replies are event-driven, so even a hidden
+    // lobby tab stays "seen"; 60s of total silence means it is gone.
+    for (const pl of MP.players.slice()) {
+      if (!pl.host && pl.lastSeen && now - pl.lastSeen > 60000) {
+        mpHostRemovePlayer(pl.id);
+        if (MP.phase === "lobby") mpSetStatus(pl.name + " timed out and left the room — Players " +
+          MP.players.length + "/" + MP_MAX_HUMANS + ".");
+      }
+    }
+  }
   if (now - MP.lastPingAt < 1900) return;
   MP.lastPingAt = now;
   if (MP.role === "host") {
@@ -7406,7 +7579,7 @@ function mpStartMessageFor(playerId) {
 function mpHostStartMatch(isRematch) {
   if (MP.role !== "host" || !MP.active) return;
   const guests = MP.players.filter((pl) => !pl.host).length;
-  if (guests < 1 && !(MP.settings.aiFill && MP.settings.aiCount > 0)) {
+  if (guests < 1 && mpEffectiveAiCount() <= 0) {
     mpSetStatus("Wait for a friend to join, or turn on AI fill to start against AI.", "bad");
     return;
   }
@@ -7438,9 +7611,10 @@ function mpHostStartMatch(isRematch) {
       human: true, isAI: false, slot, ffaIndex: i,
     }));
   });
-  if (MP.settings.aiFill && MP.settings.aiCount > 0) {
+  const aiToAdd = mpEffectiveAiCount(); // AI only fills remaining tank slots
+  if (aiToAdd > 0) {
     const aiNames = ["Sgt. Miller","Lt. Weber","Cpl. Dawson","Sgt. Braun","Pvt. Ryan","Cpl. Vogel","Cpl. Novak","Lt. Fischer","Maj. Hartmann","Sgt. Kruger"];
-    for (let i = 0; i < MP.settings.aiCount; i++) {
+    for (let i = 0; i < aiToAdd; i++) {
       let team = "red";
       if (MP.settings.teams) {
         const blueCount = MP.entities.filter((e) => e.team === "blue").length;
@@ -7479,12 +7653,40 @@ function mpHostStartMatch(isRematch) {
   mpBroadcastLobby();
 }
 function mpHostAddEntityForPlayer(player) {
+  if (MP.entities.length >= MP_MAX_TANKS) {
+    // At the tank cap a late human takes over an AI tank (AI yields),
+    // preferring the team with fewer humans so teams stay balanced.
+    const ai = MP.entities.filter((e) => e.isAI && !e.human);
+    if (ai.length) {
+      let ent = ai[0];
+      if (MP.settings.teams) {
+        const hum = (t) => MP.entities.filter((e) => e.human && e.team === t).length;
+        const wantTeam = hum("blue") <= hum("red") ? "blue" : "red";
+        ent = ai.find((e) => e.team === wantTeam) || ai[0];
+        player.team = ent.team;
+      }
+      const def = tankById(player.tankId);
+      const hpRatio = ent.maxHp ? Math.max(0.25, ent.hp / ent.maxHp) : 1;
+      ent.id = player.id; ent.name = player.name;
+      ent.human = true; ent.isAI = false; ent.def = def; ent.tankId = def.id;
+      ent.maxHp = def.hp; ent.hp = Math.round(def.hp * hpRatio);
+      ent.color = MP.settings.teams ? TEAM_COLORS[ent.team]
+        : MP_FFA_COLORS[Math.max(0, MP.players.indexOf(player)) % MP_FFA_COLORS.length];
+      ent.kills = 0; ent.deaths = 0; ent.ammo = Object.assign({}, AMMO_MAX);
+      ent.mineCount = 5; ent.input = mpZeroInput(); ent.lastInputAt = performance.now();
+      ent.protectUntil = performance.now() + 3000; ent.dead = false; ent.respawnIn = 0;
+      MP.viewEntities = MP.entities;
+      G.bots = MP.entities.filter((e) => e.id !== "host");
+      return ent;
+    }
+  }
   const i = MP.entities.filter((e) => e.human).length;
   const slot = MP.settings.teams
     ? MP.entities.filter((e) => e.team === player.team).length : MP.entities.length;
   const ent = mpMakeEntity({
     id: player.id, name: player.name, tankId: player.tankId, team: player.team,
-    color: MP.settings.teams ? TEAM_COLORS[player.team] : MP_FFA_COLORS[i % MP_FFA_COLORS.length],
+    color: MP.settings.teams ? TEAM_COLORS[player.team]
+      : MP_FFA_COLORS[Math.max(0, MP.players.indexOf(player)) % MP_FFA_COLORS.length],
     human: true, isAI: false, slot, ffaIndex: MP.entities.length,
   });
   ent.kills = 0;
@@ -8582,12 +8784,10 @@ $("mpJoinCode").addEventListener("keydown", (e) => {
 $("mpCopy").addEventListener("click", () =>
   mpCopyText(MP.code, "Room code " + MP.code + " copied — send it to your friends."));
 $("mpCopyInvite").addEventListener("click", () =>
-  mpCopyText(mpInviteLink(), "Invite link copied — friends open it and join room " + MP.code + " in one tap."));
+  mpCopyText(mpInviteText(), "Invite copied — friends open the game, tap Multiplayer → Join room, and enter code " + MP.code + "."));
 $("mpShare").addEventListener("click", async () => {
-  const link = mpInviteLink();
   try {
-    await navigator.share({ title: "Normandy Tank Battle",
-      text: "Join my tank battle room " + MP.code, url: link });
+    await navigator.share({ title: "Normandy Tank Battle", text: mpInviteText() });
   } catch (e) { /* user cancelled share sheet */ }
 });
 $("mpSettingsToggle").addEventListener("click", () => {
@@ -9211,11 +9411,12 @@ window.__tankTest = {
   hurtPlayerForTest: (dmg, crit) => { if (G.player) { G.player.protectUntil = 0; hurtPlayer(dmg, G.enemy, !!crit); } },
   mp: {
     createRoom: mpCreateRoom,
-    inviteLink: (code) => mpInviteLink(code),
+    inviteText: (code) => mpInviteText(code),
     showScreen,
     joinRoom: (code) => { $("mpJoinCode").value = code; mpJoinRoom(); },
     startMatch: () => mpHostStartMatch(false),
     leaveRoom: mpLeaveRoom,
+    hostOnConn: mpHostOnConn,
     applyLobby: (lobby) => mpApplyLobby(lobby),
     debugHost: () => { /* simulated host room for UI verification without a live peer */
       MP.active = true; MP.role = "host"; MP.code = "TESTX"; MP.myId = "host"; MP.phase = "lobby";
@@ -9232,6 +9433,7 @@ window.__tankTest = {
       entities: MP.viewEntities.map((e) => ({ id: e.id, name: e.name, team: e.team, human: !!e.human, isAI: !!e.isAI,
         x: Math.round(e.x), y: Math.round(e.y), hp: Math.round(e.hp), kills: e.kills, dead: !!e.dead })),
       score: Object.assign({}, G.score), pingMs: MP.pingMs,
+      conns: MP.conns.size, effectiveAi: mpEffectiveAiCount(), clientId: MP.clientId,
       playerHp: G.player ? Math.round(G.player.hp) : null,
       playerPos: G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y) } : null,
       screen: G.screen, endState: G.endState, status: MP.status,
