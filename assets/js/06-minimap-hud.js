@@ -1,0 +1,456 @@
+/* ===== FILE: assets/js/06-minimap-hud.js ===== */
+/* ---------- minimap + HUD ---------- */
+function drawMinimap(now) {
+  const c = $("minimap"), g = c.getContext("2d");
+  const W = c.width, H = c.height;
+  const sx = W / WORLD.w, sy = H / WORLD.h;
+  const DESERT = CURMAP.id === "desert";
+  if (DESERT) {
+    g.fillStyle = "#dcb87e"; g.fillRect(0, 0, W, H);
+    const sandTints = ["#e3c189", "#d4ae72", "#e8c992", "#d9b47e"];
+    for (let gy = 0; gy < WORLD.h; gy += 190) {
+      for (let gx = 0; gx < WORLD.w; gx += 260) {
+        g.fillStyle = (gy < 620 && gx > 650 && gx < 1750)
+          ? "#c2a071" : sandTints[Math.abs((gx * 7 + gy * 13) >> 4) % sandTints.length];
+        g.fillRect(gx * sx, gy * sy, 260 * sx, 190 * sy);
+      }
+    }
+    /* oasis ponds */
+    g.fillStyle = "#3d7d8c";
+    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+      g.beginPath(); g.ellipse(pond[0] * sx, pond[1] * sy, pond[2] * sx, pond[3] * sy, 0, 0, Math.PI * 2); g.fill();
+    }
+  } else {
+    g.fillStyle = "#4c5a34"; g.fillRect(0, 0, W, H);
+    const fieldTints = ["#55653a", "#5d6c3e", "#4c5c34", "#66703f"];
+    for (let gy = 338, row = 0; gy < WORLD.h; gy += 190, row++) {
+      for (let gx = 0, colI = 0; gx < WORLD.w; gx += 260, colI++) {
+        g.fillStyle = fieldTints[Math.abs((gx * 7 + gy * 13) >> 4) % fieldTints.length];
+        g.fillRect(gx * sx, gy * sy, 260 * sx, 190 * sy);
+      }
+    }
+    g.fillStyle = "#35637e"; g.fillRect(0, 0, W, 188 * sy);
+    g.fillStyle = "#4d8aa4"; g.fillRect(0, 140 * sy, W, 48 * sy);
+    g.fillStyle = "#c9b184"; g.fillRect(0, 188 * sy, W, 150 * sy);
+    g.fillStyle = "rgba(248,252,250,0.85)";
+    g.fillRect(0, (186 + Math.sin(now / 850) * 5) * sy, W, 1.6);
+  }
+  g.fillStyle = DESERT ? "rgba(62,110,52,0.95)" : "rgba(44,58,32,0.9)";
+  for (const t of TREES) { g.beginPath(); g.arc(t.x * sx, t.y * sy, 2.1, 0, Math.PI * 2); g.fill(); }
+  g.lineCap = "round";
+  for (const pass of [0, 1]) {
+    g.strokeStyle = pass === 0
+      ? (DESERT ? "rgba(128,96,60,0.85)" : "rgba(96,84,58,0.85)")
+      : (DESERT ? "rgba(226,198,150,0.9)" : "rgba(220,205,160,0.8)");
+    g.lineWidth = pass === 0 ? 3.4 : 2.1;
+    for (const road of ROADS) {
+      g.beginPath();
+      road.pts.forEach((pt, i) => (i === 0 ? g.moveTo(pt[0] * sx, pt[1] * sy) : g.lineTo(pt[0] * sx, pt[1] * sy)));
+      g.stroke();
+    }
+  }
+  OBSTACLES.forEach((o, oi) => {
+    if (G.destroyedObstacles.has(oi)) return;
+    g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#c9b896"
+      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "crater" || o.kind === "trench" ? (DESERT ? "rgba(122,92,60,0.9)" : "rgba(58,48,32,0.85)")
+      : o.kind === "dune" ? "rgba(242,216,164,0.75)"
+      : o.kind === "rock" ? "#96754e"
+      : o.kind === "fueltank" ? "#c45a34"
+      : o.kind === "pipeline" ? "#7d7264"
+      : o.kind === "warehouse" ? "#a89a84"
+      : o.kind === "tower" ? "#8a6a44"
+      : o.kind === "haystack" ? "#c9a84c"
+      : o.kind === "sandbag" ? "#a08c5e"
+      : o.kind === "wreck" ? "#3a3a36"
+      : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
+    g.fillStyle = "rgba(40,34,22,0.3)";
+    g.fillRect(o.x * sx + 1, o.y * sy + 1.2, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
+    g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#c9b896"
+      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "crater" || o.kind === "trench" ? (DESERT ? "rgba(122,92,60,0.9)" : "rgba(58,48,32,0.85)")
+      : o.kind === "dune" ? "rgba(242,216,164,0.75)"
+      : o.kind === "rock" ? "#96754e"
+      : o.kind === "fueltank" ? "#c45a34"
+      : o.kind === "pipeline" ? "#7d7264"
+      : o.kind === "warehouse" ? "#a89a84"
+      : o.kind === "tower" ? "#8a6a44"
+      : o.kind === "haystack" ? "#c9a84c"
+      : o.kind === "sandbag" ? "#a08c5e"
+      : o.kind === "wreck" ? "#3a3a36"
+      : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
+    g.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
+    if (o.kind === "house") {
+      g.fillStyle = "rgba(150,80,60,0.9)";
+      g.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(1.2, o.h * sy * 0.42));
+    }
+  });
+  for (const sc of G.scorch) {
+    g.fillStyle = "rgba(30,26,20,0.55)";
+    g.beginPath(); g.arc(sc.x * sx, sc.y * sy, Math.max(1.6, sc.r * sx), 0, Math.PI * 2); g.fill();
+  }
+  ZONES.forEach((z, i) => {
+    const st = G.zoneState[i];
+    g.strokeStyle = st && st.owner ? TEAM_COLORS[st.owner] : "rgba(242,234,210,0.9)";
+    g.lineWidth = 1.8;
+    g.beginPath(); g.arc(z.x * sx, z.y * sy, z.r * sx, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "#fff"; g.font = "700 10px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText(z.id, z.x * sx, z.y * sy + 3);
+  });
+  if (DESERT) {
+    for (const zl of CURMAP.zoneLabels) {
+      g.fillStyle = "rgba(90,64,38,0.92)";
+      g.font = "800 8px system-ui, sans-serif"; g.textAlign = "center";
+      g.fillText(zl.id + " · " + zl.name.toUpperCase(), zl.x * sx, zl.y * sy);
+    }
+  }
+  if (G.mode === "lts") {
+    g.strokeStyle = "rgba(255,90,60,0.95)"; g.lineWidth = 2.2;
+    g.beginPath(); g.arc(G.shrink.cx * sx, G.shrink.cy * sy, G.shrink.r * sx, 0, Math.PI * 2); g.stroke();
+  }
+  if (G.mode === "heist") {
+    for (const t of ["blue", "red"]) {
+      const ex = extractFor(t);
+      g.fillStyle = TEAM_COLORS[t];
+      g.beginPath(); g.arc(ex.x * sx, ex.y * sy, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#ffd76a"; g.font = "800 9px system-ui, sans-serif";
+      g.fillText("💰", ex.x * sx, ex.y * sy - 8);
+    }
+    for (const cr of G.crates) {
+      if (cr.state === "carried") continue;
+      g.fillStyle = "#ffd76a";
+      g.fillRect(cr.x * sx - 3, cr.y * sy - 3, 6, 6);
+    }
+  }
+  for (const st of G.structures) {
+    if (st.kind === "fence" || st.hp <= 0) continue;
+    g.fillStyle = TEAM_COLORS[st.team];
+    g.fillRect(st.x * sx, st.y * sy, Math.max(3, st.w * sx), Math.max(3, st.h * sy));
+  }
+  for (const k of G.kits) {
+    g.fillStyle = "#7fbf3f";
+    g.fillRect(k.x * sx - 3, k.y * sy - 1.2, 6, 2.4);
+    g.fillRect(k.x * sx - 1.2, k.y * sy - 3, 2.4, 6);
+  }
+  for (const d of G.supplyDrops) {
+    g.fillStyle = "#ffb45a";
+    g.beginPath(); g.arc(d.x * sx, d.y * sy, 4.5, 0, Math.PI * 2); g.fill();
+  }
+  for (const tr of G.trucks) {
+    if (tr.hp <= 0) continue;
+    g.fillStyle = tr.done ? "#7fbf3f" : "#ffd76a";
+    g.fillRect(tr.x * sx - 3.5, tr.y * sy - 3.5, 7, 7);
+  }
+  const p = G.player;
+  const radarFull = G.mode === "domination" && G.zoneState[2] && G.zoneState[2].owner === G.team;
+  const radarDown = now < G.radarOutUntil ||
+    (G.mode === "base" && G.structures.some((st) => st.kind === "radar" && st.team === G.team && st.hp <= 0));
+  for (const b of G.bots) {
+    if (b.hp <= 0) continue;
+    const ally = mpAllyView(b);
+    if (!ally && !b.boss) {
+      if (radarDown) continue;
+      const d = dist2(p.x, p.y, b.x, b.y);
+      if (b.hidden && d > 230) continue; /* hidden in cover: off the minimap */
+      const spotRange = radarFull ? 4000 : G.weather === "sandstorm" ? 380 : G.weather === "fog" ? 480 : 820;
+      if (d > spotRange && !lineOfSight(p.x, p.y, b.x, b.y, false)) continue;
+    }
+    g.fillStyle = b.boss ? "#ff5040" : (b.color || TEAM_COLORS[b.team]);
+    g.beginPath(); g.arc(b.x * sx, b.y * sy, b.boss ? 6 : 4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.75)"; g.lineWidth = 1.2; g.stroke();
+  }
+  if (p && !p.dead) {
+    g.fillStyle = "rgba(255,244,205,0.16)";
+    g.beginPath();
+    g.moveTo(p.x * sx, p.y * sy);
+    g.arc(p.x * sx, p.y * sy, 30, p.hull - 0.52, p.hull + 0.52);
+    g.closePath(); g.fill();
+    g.save();
+    g.translate(p.x * sx, p.y * sy);
+    g.rotate(p.hull);
+    g.fillStyle = "#fff";
+    g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -4.5); g.lineTo(-5, 4.5); g.closePath(); g.fill();
+    g.restore();
+  }
+  g.fillStyle = "rgba(242,234,210,0.92)"; g.font = "800 10px system-ui, sans-serif"; g.textAlign = "center";
+  g.fillText("N", W - 10, 12);
+  g.strokeStyle = "rgba(242,234,210,0.5)"; g.lineWidth = 1;
+  g.strokeRect(0.5, 0.5, W - 1, H - 1);
+  if (G.weather === "sandstorm") {
+    g.fillStyle = "rgba(198,158,100,0.34)"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(120,84,44,0.95)"; g.font = "800 9px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText("🏜 SANDSTORM", W / 2, H - 5);
+  }
+  if (radarDown) {
+    g.fillStyle = "rgba(255,120,90,0.95)"; g.font = "700 10px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText("RADAR DOWN", W / 2, 12);
+  }
+}
+function updateHud(force) {
+  const now = performance.now();
+  if (!force && now - G.hudTimer < 100) return;
+  G.hudTimer = now;
+  const p = G.player;
+  if (!p) return;
+  $("hudObjective").textContent = objectiveLine();
+  $("hudScore").textContent = scoreLine();
+  $("hudWeather").textContent = weatherLabel(G.weather) +
+    (CURMAP.id === "desert" && !p.dead && terrainFactor(p.x, p.y) < 1 ? " · 🏜 sand — roads are faster" : "") +
+    (MP.active
+      ? " · 🌐 " + (MP.role === "host" ? "hosting" : "guest") + " " + MP.code +
+        (MP.pingMs != null ? " · ping " + Math.round(MP.pingMs) + " ms" : "") +
+        (MP.settings.teams ? " · squad " + G.squadCmd.toUpperCase() : "")
+      : " · " + G.squadCmd.toUpperCase() + (G.playerCarrying ? " · 💰 carrying gold" : ""));
+  $("hudFeed").innerHTML = G.feed
+    .filter((f) => now - f.at < 7000)
+    .map((f) => "<div>" + escapeHtml(f.text) + "</div>").join("");
+  const banner = $("hudBanner");
+  if (G.banner && now < G.banner.until) {
+    banner.textContent = G.banner.text;
+    banner.style.display = "block";
+  } else banner.style.display = "none";
+  const boss = G.bots.find((b) => b.boss);
+  $("hudBoss").style.display = boss && boss.hp > 0 ? "block" : "none";
+  if (boss) $("bossFill").style.width = Math.round(clamp(boss.hp / boss.maxHp, 0, 1) * 100) + "%";
+  const frac = clamp(p.hp / p.maxHp, 0, 1);
+  $("hpFill").style.width = Math.round(frac * 100) + "%";
+  $("hpFill").style.background = frac > 0.45 ? "linear-gradient(90deg,#5d8a2e,#7fbf3f)"
+    : frac > 0.22 ? "linear-gradient(90deg,#c47a1e,#e8a33d)" : "linear-gradient(90deg,#a32e22,#d64541)";
+  const shield = Math.max(0, (p.protectUntil - now) / 1000);
+  $("hpText").textContent = p.dead ? "💥 Knocked out — respawn " + Math.max(0, Math.ceil(p.respawnIn)) + "s"
+    : "❤ " + Math.max(0, Math.round(p.hp)) + " / " + p.maxHp + " HP" +
+      (shield > 0 ? " · 🛡 shield " + shield.toFixed(1) + "s" : "") +
+      " · kills " + G.matchKills;
+  $("reloadFill").style.width = Math.round((1 - p.reload / RELOAD_SECONDS) * 100) + "%";
+  const ammoHtml = ["ap","he","smoke"].map((a) =>
+    '<span class="' + (G.ammoType === a ? "sel" : "") + '">' + a.toUpperCase() + " " + G.ammo[a] + "</span>").join(" · ");
+  $("hudAmmo").innerHTML = ammoHtml + " · 💣 mines " + G.mineCount +
+    (p.reload > 0 ? ' · <span style="color:#ffb45a">reloading ' + p.reload.toFixed(1) + "s</span>" : ' · <span style="color:#b7dd8f">gun ready</span>');
+  let kitHint = "";
+  if (!p.dead && p.hp < p.maxHp && G.kits.length) {
+    let best = null, bestD = 900;
+    for (const k of G.kits) {
+      const d = dist2(p.x, p.y, k.x, k.y);
+      if (d < bestD) { bestD = d; best = k; }
+    }
+    if (best) {
+      const rel = angleDiff(G.chaseAngle, Math.atan2(best.y - p.y, best.x - p.x));
+      const arrows = ["↑","↗","→","↘","↓","↙","←","↖"];
+      kitHint = "✚ Repair kit " + arrows[((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8] +
+        " " + Math.round(bestD / 10) + " m — drive over it to refill HP";
+    }
+  }
+  $("kitHint").textContent = kitHint;
+  const playerHidden = !p.dead && (p.hidden ||
+    (Math.abs(p.speed || 0) < 30 && now - (p.lastFiredAt || 0) > 2500 && !!coverAt(p.x, p.y)));
+  $("hudHidden").classList.toggle("on", !!playerHidden);
+  $("hudPad").innerHTML = activePad
+    ? '<span class="hudbox">🎮 ' + escapeHtml(activePad.id.slice(0, 34)) + "</span>"
+    : '<span class="hudbox">🎮 no controller — click, then press A</span>';
+  drawMinimap(now);
+}
+function scoresHtml() {
+  if (MP.active) {
+    const rows = MP.viewEntities.map((e) => ({
+      name: e.name + (e.id === MP.myId ? " (you)" : "") + (e.isAI ? " 🤖" : ""),
+      team: MP.settings.teams ? e.team : "ffa", color: e.color, kills: e.kills, deaths: e.deaths || 0,
+      hp: e.hp > 0 ? Math.round(e.hp) + "/" + e.maxHp : "knocked out",
+    })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    return "<p class=\"hint\" style=\"font-size:14px\">" + escapeHtml(scoreLine()) + "</p>" +
+      '<table class="scores"><tr><th>Tank</th><th>' + (MP.settings.teams ? "Team" : "Colour") +
+      "</th><th>Kills</th><th>Deaths</th><th>HP</th></tr>" +
+      rows.map((r) => "<tr><td>" + escapeHtml(r.name) + '</td><td style="color:' +
+        (r.color || "#fff") + '">' + (MP.settings.teams ? r.team.toUpperCase() : "●") + "</td><td>" +
+        r.kills + "</td><td>" + r.deaths + "</td><td>" + r.hp + "</td></tr>").join("") + "</table>";
+  }
+  const rows = [];
+  rows.push({ name: G.callsign + " (you)", team: G.team, kills: G.matchKills, hp: Math.max(0, Math.round(G.player.hp)) + "/" + G.player.maxHp });
+  for (const b of G.bots) {
+    rows.push({ name: b.name, team: b.team, kills: b.kills || 0,
+      hp: b.hp > 0 ? Math.round(b.hp) + "/" + b.maxHp : (b.eliminated ? "eliminated" : "knocked out") });
+  }
+  rows.sort((a, b) => b.kills - a.kills);
+  return "<p class=\"hint\" style=\"font-size:14px\">" + escapeHtml(scoreLine()) + "</p>" +
+    '<table class="scores"><tr><th>Tank</th><th>Team</th><th>Kills</th><th>HP</th></tr>' +
+    rows.map((r) => "<tr><td>" + escapeHtml(r.name) + '</td><td style="color:' +
+      (r.team === "blue" ? "#7ab8e0" : "#e08a7a") + '">' + r.team.toUpperCase() + "</td><td>" +
+      r.kills + "</td><td>" + r.hp + "</td></tr>").join("") + "</table>";
+}
+function toggleScores(show) {
+  const el = $("scoresOverlay");
+  const on = show == null ? !el.classList.contains("on") : show;
+  if (on) $("scoresBody").innerHTML = scoresHtml();
+  el.classList.toggle("on", on);
+  menuNav.idx = -1;
+}
+function showEnd() {
+  if (!G.endState) return;
+  $("endTitle").textContent = (G.endState.win ? "🏆 " : "") + G.endState.title;
+  $("endText").textContent = G.endState.text;
+  $("endScores").innerHTML = scoresHtml();
+  $("endOverlay").classList.add("on");
+  menuNav.idx = -1;
+}
+/* dust kicked from tracks + exhaust puffs (solo + multiplayer, local only) */
+function emitTrackDust() {
+  const p = G.player;
+  if (!p || qualityLevel() === 0) return;
+  const emit = (e, isPlayer) => {
+    const spd = e._spd || 0;
+    const dead = isPlayer ? e.dead : e.hp <= 0;
+    if (dead) return;
+    if (spd > 42) {
+      for (const sd of [-1, 1]) {
+        if (Math.random() < 0.25) continue;
+        const bx = e.x - Math.cos(e.hull) * 27 - Math.sin(e.hull) * sd * 17;
+        const by = e.y - Math.sin(e.hull) * 27 + Math.cos(e.hull) * sd * 17;
+        spawnP({ x: bx, y: by,
+          vx: -Math.cos(e.hull) * (18 + spd * 0.16) + (Math.random() - 0.5) * 22,
+          vy: -Math.sin(e.hull) * (18 + spd * 0.16) + (Math.random() - 0.5) * 22,
+          z: 6, vz: 13 + Math.random() * 16, life: 0,
+          maxLife: 0.75 + Math.random() * 0.65, size: 4.5 + Math.random() * 4.5,
+          kind: "dust", color: CURMAP.id === "desert" ? "rgba(216,178,120,0.52)"
+            : G.weather === "rain" ? "rgba(96,82,62,0.42)" : "rgba(178,160,118,0.44)" });
+      }
+    }
+    if (Math.random() < (spd > 25 ? 0.75 : 0.3)) {
+      spawnP({ x: e.x - Math.cos(e.hull) * 31, y: e.y - Math.sin(e.hull) * 31,
+        vx: -Math.cos(e.hull) * 26 + 7, vy: -Math.sin(e.hull) * 26 - 4,
+        z: 15, vz: 17, life: 0, maxLife: 0.85 + Math.random() * 0.5,
+        size: 3.2 + Math.random() * 2.6, kind: "exhaust", color: "rgba(88,88,84,0.4)" });
+    }
+  };
+  emit(p, true);
+  for (const b of G.bots) {
+    if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 950) emit(b, false);
+  }
+}
+/* ---------- main loop ---------- */
+let lastFrame = performance.now();
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now();
+  const frameMs = now - lastFrame;
+  const dt = clamp(frameMs / 1000, 0, 0.05);
+  lastFrame = now;
+  if (G.screen === "battle" && frameMs > 0 && frameMs < 250) qualityTick(frameMs);
+  try {
+    /* poll controller every frame, everywhere */
+    activePad = pickGamepad();
+    padSnap = activePad ? snapshotPad(activePad) : null;
+    padInput = activePad ? parsePad(activePad, padMapping) : null;
+    if (!AU.ctx && padInput && padInput.pressed && padInput.pressed.some(Boolean)) audioUnlock();
+    audioTick(now, dt);
+    calTick();
+    updatePadPanel(now);
+    if (G.screen === "lobby") {
+      menuNavTick(now);
+      drawHomeBackdrop(now);
+      return;
+    }
+    /* battle */
+    const inp = cal.step !== null ? null : padInput;
+    padRepairHeld = inp ? inp.repairHeld : false;
+    if (inp && padPrevActions) {
+      const prev = padPrevActions;
+      const edge = (k) => inp.actions[k] && !prev[k];
+      const inBattle = !G.paused && !G.endState;
+      if (inBattle && edge("ammo")) {
+        sfx.ammoSwitch();
+        G.ammoType = G.ammoType === "ap" ? "he" : G.ammoType === "he" ? "smoke" : "ap";
+        say("Ammo: " + G.ammoType.toUpperCase() + " (" + G.ammo[G.ammoType] + " shells)");
+      }
+      if (inBattle && edge("mine")) tryDeployMine();
+      if (inBattle && edge("repair") && MP.active) {
+        say("Hold X to repair your tank slowly (slower driving, no firing while repairing). Repair kits refill 60% HP instantly.");
+      } else if (inBattle && edge("repair")) {
+        const p = G.player;
+        const repairable =
+          G.trucks.some((x) => x.hp > 0 && x.hp < x.maxHp && dist2(x.x, x.y, p.x, p.y) < 130) ||
+          G.structures.some((x) => x.team === G.team && x.hp > 0 && x.hp < x.maxHp &&
+            dist2(x.x + x.w / 2, x.y + x.h / 2, p.x, p.y) < 170);
+        if (!repairable) say("Hold X near a damaged convoy truck or your base structures to repair them. Repair kits and supply drops are collected by driving over them.");
+      }
+      if (inBattle && (edge("squadPrev") || edge("squadNext"))) {
+        const order = ["follow", "defend", "attack"];
+        const i = order.indexOf(G.squadCmd);
+        G.squadCmd = order[(i + (edge("squadNext") ? 1 : order.length - 1)) % order.length];
+        sfx.squad();
+        say("Squad: " + G.squadCmd.toUpperCase() + ".");
+      }
+      if (edge("scoreboard") && !G.endState) toggleScores();
+      if (G.endState) {
+        if ($("endOverlay").classList.contains("on")) menuNavTick(now);
+      } else if (edge("pause")) {
+        if ($("scoresOverlay").classList.contains("on")) toggleScores(false);
+        else setPaused(!G.paused);
+      } else if (G.paused || $("scoresOverlay").classList.contains("on")) {
+        menuNavTick(now);
+      }
+    }
+    padPrevActions = inp ? inp.actions : null;
+    const playing = !G.paused && !G.endState;
+    if (G.player) {
+      G.chaseAngle = angleLerp(G.chaseAngle, G.player.hull, Math.min(1, dt * 3.4));
+    }
+    if (MP.active) {
+      mpFrame(dt, now, inp);
+    } else if (playing) {
+      updatePlayer(dt, now, inp);
+      updateBots(dt, now);
+      updateShells(dt);
+      updateMode(dt, now);
+      /* track marks + dust */
+      G.markTimer -= dt;
+      if (G.markTimer <= 0) {
+        G.markTimer = 0.09;
+        const p = G.player;
+        if (!p.dead && Math.abs(p.speed) > 35) {
+          G.trackMarks.push({ x: p.x, y: p.y, angle: p.hull, life: 1 });
+        }
+        emitTrackDust();
+        for (const b of G.bots) {
+          if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 900) {
+            G.trackMarks.push({ x: b.x, y: b.y, angle: b.hull, life: 1 });
+          }
+        }
+        if (G.trackMarks.length > 340) G.trackMarks.splice(0, G.trackMarks.length - 340);
+      }
+      for (const m of G.trackMarks) m.life -= dt * 0.07;
+      for (let i = G.trackMarks.length - 1; i >= 0; i--) {
+        if (G.trackMarks[i].life <= 0) G.trackMarks.splice(i, 1);
+      }
+    } else if (!G.paused) {
+      updateShells(dt);
+    }
+    G.particles = G.particles.filter((pt) => (pt.life += dt) < pt.maxLife + (pt.delay || 0));
+    for (const pt of G.particles) {
+      if (pt.delay && pt.life < pt.delay) continue;
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      const drag = pt.kind === "spark" || pt.kind === "dirt" ? 0.985 : 0.94;
+      pt.vx *= drag; pt.vy *= drag;
+      if (pt.kind === "dirt" || pt.kind === "spark" || pt.kind === "leaf") {
+        pt.vz = (pt.vz || 0) - (pt.kind === "leaf" ? 130 : 340) * dt;
+      } else if (pt.kind === "smoke" || pt.kind === "exhaust") {
+        pt.vz = (pt.vz || 0) * 0.985 + 7 * dt;
+        pt.vx += 5.5 * dt; /* wind drift */
+      } else if (pt.kind === "fire") {
+        pt.vz = (pt.vz || 0) * 0.96;
+      } else if (pt.kind === "dust") {
+        pt.vz = (pt.vz || 0) * 0.94;
+      }
+      pt.z = (pt.z || 14) + (pt.vz || 0) * dt;
+      if (pt.z < 3) {
+        pt.z = 3;
+        if (pt.kind === "dirt" || pt.kind === "spark") { pt.vz = Math.abs(pt.vz || 0) * 0.32; pt.vx *= 0.7; pt.vy *= 0.7; }
+        else pt.vz = 0;
+      }
+    }
+    G.floatTexts = G.floatTexts.filter((ft) => ft.until > now);
+    if (G.player) G.player.shake = Math.max(0, G.player.shake - dt * 26);
+    drawBattle(now);
+    updateHud(false);
+  } catch (err) {
+    if (!frame._logged) { frame._logged = true; console.error("tank game frame error", err); }
+  }
+}

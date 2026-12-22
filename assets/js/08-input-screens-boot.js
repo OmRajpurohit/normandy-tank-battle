@@ -1,0 +1,615 @@
+/* ===== FILE: assets/js/08-input-screens-boot.js ===== */
+/* ---------- input wiring ---------- */
+function toWorld(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = (clientX - rect.left - G.size.w / 2) / G.cam.focal;
+  const sy = (G.size.h / 2 - (clientY - rect.top)) / G.cam.focal;
+  const f = { x: Math.cos(G.cam.angle), y: Math.sin(G.cam.angle) };
+  const r = { x: -f.y, y: f.x };
+  const cp = Math.cos(G.cam.pitch), sp = Math.sin(G.cam.pitch);
+  const ground = { x: r.x * sx + f.x * (sy * sp + cp), y: r.y * sx + f.y * (sy * sp + cp) };
+  const dz = sy * cp - sp;
+  if (dz >= -0.02 || !G.player) {
+    return G.player
+      ? { x: G.player.x + f.x * 600, y: G.player.y + f.y * 600 }
+      : { x: 1200, y: 820 };
+  }
+  const t = G.cam.z / -dz;
+  return { x: G.cam.x + ground.x * t, y: G.cam.y + ground.y * t };
+}
+canvas.addEventListener("pointermove", (e) => {
+  const w = toWorld(e.clientX, e.clientY);
+  if (e.pointerType === "mouse") { mouse.x = w.x; mouse.y = w.y; mouse.seen = true; manualAim = false; }
+  else if (touchAim.active) { touchAim.x = w.x; touchAim.y = w.y; }
+});
+canvas.addEventListener("pointerdown", (e) => {
+  try { window.focus(); } catch (err) { /* ignore */ }
+  const w = toWorld(e.clientX, e.clientY);
+  if (e.pointerType === "mouse") { mouse.x = w.x; mouse.y = w.y; mouse.seen = true; mouse.down = true; manualAim = false; }
+  else { touchAim.x = w.x; touchAim.y = w.y; touchAim.active = true; }
+});
+window.addEventListener("pointerup", (e) => {
+  if (e.pointerType === "mouse") mouse.down = false;
+  else touchAim.active = false;
+});
+window.addEventListener("pointerdown", () => { try { window.focus(); } catch (e) { /* ignore */ } audioUnlock(); });
+window.addEventListener("keydown", () => audioUnlock());
+document.addEventListener("click", (e) => {
+  if (e.target.closest("button")) sfx.uiClick();
+});
+document.addEventListener("mouseover", (e) => {
+  if (e.target.closest && e.target.closest("button:not(:disabled)")) sfx.uiHover();
+});
+window.addEventListener("blur", () => { keys.clear(); mouse.down = false; touchFire = false; });
+
+window.addEventListener("keydown", (e) => {
+  const k = e.code;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(k) && G.screen === "battle") e.preventDefault();
+  if (e.repeat) { keys.add(k); return; }
+  keys.add(k);
+  const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
+  if (k === "KeyM" && !typing) {
+    settings.sound = !settings.sound; saveSettings(); syncToggles(); applyVolumes();
+    if (G.screen === "battle") say(settings.sound ? "🔊 Sound on" : "🔇 Sound muted (M)");
+    return;
+  }
+  if (G.screen !== "battle") return;
+  if (k === "Digit1" || k === "Digit2" || k === "Digit3") {
+    G.ammoType = k === "Digit1" ? "ap" : k === "Digit2" ? "he" : "smoke";
+    sfx.ammoSwitch();
+  }
+  if (k === "KeyF") tryDeployMine();
+  if (k === "KeyZ") { G.squadCmd = "follow"; sfx.squad(); say("Squad: FOLLOW me."); }
+  if (k === "KeyX") { G.squadCmd = "defend"; sfx.squad(); say("Squad: DEFEND position."); }
+  if (k === "KeyC") { G.squadCmd = "attack"; sfx.squad(); say("Squad: ATTACK!"); }
+  if (k === "KeyT" && G.mode === "convoy") {
+    G.convoyRoute = G.convoyRoute === 0 ? 1 : 0;
+    for (const tr of G.trucks) tr.wp = Math.min(tr.wp, CONVOY_ROUTES[G.convoyRoute].length - 1);
+    say("Convoy route: " + (CURMAP.id === "desert"
+      ? (G.convoyRoute === 0 ? "village road" : "oasis road")
+      : (G.convoyRoute === 0 ? "village road" : "southern road")) + ".");
+  }
+  if (k === "Tab") { e.preventDefault(); if (!G.endState) toggleScores(); }
+  if (k === "Escape" || k === "KeyP") {
+    if ($("scoresOverlay").classList.contains("on")) toggleScores(false);
+    else setPaused(!G.paused);
+  }
+  if (k === "Enter" && G.endState && $("endOverlay").classList.contains("on")) {
+    if (MP.active) mpRematch(); else startBattle();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  keys.delete(e.code);
+  if (e.code === "Space" && G.screen === "battle") e.preventDefault();
+});
+
+/* touch joystick + buttons */
+(function wireTouch() {
+  const base = $("joyBase"), nub = $("joyNub");
+  let joyId = null;
+  const setJoy = (e) => {
+    const rect = base.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    let dx = (e.clientX - cx) / (rect.width / 2);
+    let dy = (e.clientY - cy) / (rect.height / 2);
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) { dx /= mag; dy /= mag; }
+    joy.x = dx; joy.y = dy; joy.active = true;
+    nub.style.transform = "translate(calc(-50% + " + Math.round(dx * 38) + "px), calc(-50% + " + Math.round(dy * 38) + "px))";
+  };
+  base.addEventListener("pointerdown", (e) => { joyId = e.pointerId; base.setPointerCapture(e.pointerId); setJoy(e); e.preventDefault(); });
+  base.addEventListener("pointermove", (e) => { if (e.pointerId === joyId) setJoy(e); });
+  const endJoy = (e) => {
+    if (e.pointerId !== joyId) return;
+    joyId = null; joy.x = 0; joy.y = 0; joy.active = false;
+    nub.style.transform = "translate(-50%, -50%)";
+  };
+  base.addEventListener("pointerup", endJoy);
+  base.addEventListener("pointercancel", endJoy);
+  const fire = $("btnFire");
+  fire.addEventListener("pointerdown", (e) => { touchFire = true; e.preventDefault(); });
+  fire.addEventListener("pointerup", () => { touchFire = false; });
+  fire.addEventListener("pointercancel", () => { touchFire = false; });
+  fire.addEventListener("pointerleave", () => { touchFire = false; });
+  $("btnAmmo").addEventListener("click", () => {
+    sfx.ammoSwitch();
+    G.ammoType = G.ammoType === "ap" ? "he" : G.ammoType === "he" ? "smoke" : "ap";
+    say("Ammo: " + G.ammoType.toUpperCase() + " (" + G.ammo[G.ammoType] + " shells)");
+  });
+  $("btnMine").addEventListener("click", tryDeployMine);
+})();
+
+/* gamepad connect/disconnect events */
+window.addEventListener("gamepadconnected", (e) => {
+  lastPadEvent = "gamepadconnected " + new Date().toLocaleTimeString() + " — " + e.gamepad.id;
+  padBaselines.clear();
+  if (G.screen === "battle") say("🎮 Controller connected: " + e.gamepad.id.slice(0, 44));
+});
+window.addEventListener("gamepaddisconnected", (e) => {
+  lastPadEvent = "gamepaddisconnected " + new Date().toLocaleTimeString() + " — " + e.gamepad.id;
+  padBaselines.clear();
+  if (G.screen === "battle") say("🎮 Controller disconnected.");
+});
+
+/* ---------- lobby + panel wiring ---------- */
+function syncToggles() {
+  for (const id of ["tglAim", "tglAim2"]) $(id).setAttribute("aria-pressed", String(settings.aimAssist));
+  for (const id of ["tglVib", "tglVib2"]) $(id).setAttribute("aria-pressed", String(settings.vibration));
+  for (const id of ["tglSound", "tglSound2"]) $(id).setAttribute("aria-pressed", String(settings.sound));
+  for (const id of ["tglGrain", "tglGrain2"]) $(id).setAttribute("aria-pressed", String(settings.filmGrain));
+  document.querySelectorAll("[data-quality]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.quality === settings.quality)));
+  for (const [id, val] of [["volMaster", settings.volMaster], ["volMaster2", settings.volMaster],
+      ["volSfx", settings.volSfx], ["volSfx2", settings.volSfx],
+      ["volAmbient", settings.volAmbient], ["volAmbient2", settings.volAmbient]]) {
+    $(id).value = val;
+    $(id + "Val").textContent = val + "%";
+  }
+  $("btnMute").textContent = settings.sound ? "🔊" : "🔇";
+}
+document.addEventListener("click", (e) => {
+  const mapBtn = e.target.closest("[data-map]");
+  if (mapBtn) {
+    settings.mapId = mapBtn.dataset.map;
+    setMap(settings.mapId);
+    saveSettings();
+    renderLobby();
+    return;
+  }
+  const mpMapBtn = e.target.closest("[data-mpmap]");
+  if (mpMapBtn) {
+    if (MP.role !== "host" || MP.phase === "match") return;
+    MP.settings.mapId = mpMapBtn.dataset.mpmap;
+    settings.mapId = MP.settings.mapId;
+    setMap(settings.mapId);
+    saveSettings();
+    mpHostSettingsChanged();
+    renderLobby();
+    return;
+  }
+  const modeBtn = e.target.closest("[data-mode]");
+  if (modeBtn) { settings.mode = modeBtn.dataset.mode; renderLobby(); return; }
+  const tankBtn = e.target.closest("[data-tank]");
+  if (tankBtn) { settings.tankId = tankBtn.dataset.tank; renderLobby(); mpSyncLocalProfile(); return; }
+  const diffBtn = e.target.closest("#diffSeg button");
+  if (diffBtn) { settings.difficulty = diffBtn.dataset.diff; renderLobby(); return; }
+  const teamBtn = e.target.closest("#teamSeg button");
+  if (teamBtn) { settings.team = teamBtn.dataset.team; renderLobby(); mpSyncLocalProfile(); return; }
+  const upgBtn = e.target.closest("[data-upgrade]");
+  if (upgBtn && !upgBtn.disabled) {
+    const key = upgBtn.dataset.upgrade;
+    if (profile.points > 0 && profile.upgrades[key] < 5) {
+      profile.points--; profile.upgrades[key]++;
+      saveProfile(); renderProfile();
+    }
+    return;
+  }
+  const skinBtn = e.target.closest("[data-skin]");
+  if (skinBtn && !skinBtn.disabled) {
+    profile.skin = skinBtn.dataset.skin;
+    saveProfile(); renderProfile();
+  }
+});
+$("callsign").addEventListener("input", (e) => { settings.callsign = e.target.value; mpSyncLocalProfile(); });
+for (const id of ["camAngle", "camAngle2"]) {
+  $(id).addEventListener("input", (e) => {
+    settings.viewAngle = clamp(parseInt(e.target.value, 10) || 40, 30, 60);
+    $("camAngle").value = settings.viewAngle;
+    $("camAngle2").value = settings.viewAngle;
+    $("camAngleVal").textContent = settings.viewAngle + "°";
+    $("camAngleVal2").textContent = settings.viewAngle + "°";
+    saveSettings();
+  });
+}
+for (const id of ["tglAim", "tglAim2"]) $(id).addEventListener("click", () => {
+  settings.aimAssist = !settings.aimAssist; saveSettings(); syncToggles();
+});
+for (const id of ["tglVib", "tglVib2"]) $(id).addEventListener("click", () => {
+  settings.vibration = !settings.vibration; saveSettings(); syncToggles();
+  if (settings.vibration) doRumble(220, 0.8, 0.6, 120);
+});
+for (const id of ["tglSound", "tglSound2"]) $(id).addEventListener("click", () => {
+  settings.sound = !settings.sound; saveSettings(); syncToggles(); applyVolumes();
+});
+document.querySelectorAll("[data-quality]").forEach((b) => b.addEventListener("click", () => {
+  settings.quality = b.dataset.quality;
+  if (settings.quality === "auto") { Q.level = 2; Q.ema = 16.7; Q.slowMs = 0; Q.fastMs = 0; }
+  saveSettings(); syncToggles(); resizeCanvas();
+}));
+for (const id of ["tglGrain", "tglGrain2"]) $(id).addEventListener("click", () => {
+  settings.filmGrain = !settings.filmGrain; saveSettings(); syncToggles();
+});
+for (const [ids, key] of [[["volMaster", "volMaster2"], "volMaster"],
+    [["volSfx", "volSfx2"], "volSfx"], [["volAmbient", "volAmbient2"], "volAmbient"]]) {
+  for (const id of ids) $(id).addEventListener("input", (e) => {
+    settings[key] = clamp(parseInt(e.target.value, 10) || 0, 0, 100);
+    if (settings[key] > 0 && !settings.sound) settings.sound = true;
+    saveSettings(); syncToggles(); applyVolumes();
+  });
+}
+$("btnStart").addEventListener("click", startBattle);
+$("btnDownload1").addEventListener("click", downloadStandalone);
+$("btnDownload2").addEventListener("click", downloadStandalone);
+$("btnPause").addEventListener("click", () => setPaused(true));
+$("btnResume").addEventListener("click", () => setPaused(false));
+$("btnRestart").addEventListener("click", () => {
+  if (MP.active) {
+    if (MP.role === "host") { setPaused(false); mpHostStartMatch(true); }
+    else {
+      $("pauseObjective").textContent = "Only the host can restart the match — ask them, or leave the room. The battle continues while this menu is open.";
+      say("Only the host can restart the match.");
+    }
+    return;
+  }
+  setPaused(false); startBattle();
+});
+$("btnQuit").addEventListener("click", quitToLobby);
+$("btnScores").addEventListener("click", () => toggleScores());
+$("btnScoresClose").addEventListener("click", () => toggleScores(false));
+$("btnMute").addEventListener("click", () => {
+  settings.sound = !settings.sound; saveSettings(); syncToggles(); applyVolumes();
+});
+$("btnRematch").addEventListener("click", () => { if (MP.active) mpRematch(); else startBattle(); });
+$("btnEndLobby").addEventListener("click", () => { if (MP.active) mpEndLobby(); else quitToLobby(); });
+$("btnFocusPad").addEventListener("click", () => {
+  try { window.focus(); } catch (e) { /* ignore */ }
+  $("btnFocusPad").focus();
+  $("focusMsg").textContent = "Focused. Now press A (or any button) on the controller and watch the status above.";
+  $("focusMsg").className = "msg";
+});
+$("btnFullscreen").addEventListener("click", async () => {
+  try {
+    await document.documentElement.requestFullscreen();
+    $("focusMsg").textContent = "Fullscreen on — click the game, then press any controller button and check the status.";
+    $("focusMsg").className = "msg good";
+  } catch (err) {
+    $("focusMsg").textContent = "Fullscreen was refused by the embedding (" +
+      (err instanceof Error ? err.message : String(err)) + "), so it can't help here. The downloaded file in Chrome/Edge is the reliable route.";
+    $("focusMsg").className = "msg bad";
+  }
+});
+$("btnTestVib").addEventListener("click", async () => {
+  $("vibMsg").textContent = "Testing vibration…";
+  $("vibMsg").className = "msg";
+  const result = await testVibrationDetailed();
+  $("vibMsg").textContent = result.message;
+  $("vibMsg").className = "msg " + (result.ok ? "good" : "bad");
+});
+$("btnCalibrate").addEventListener("click", calStart);
+$("btnCalCancel").addEventListener("click", calCancel);
+$("btnCalReset").addEventListener("click", () => {
+  padMapping = null;
+  savePadMapping(null);
+  $("calMsg").textContent = "Custom mapping removed — back to automatic detection.";
+  $("calMsg").className = "msg";
+  renderLobby();
+});
+
+
+/* ================================================================
+   Game-menu screens + animated home backdrop
+   ================================================================ */
+let currentScreen = "home";
+function showScreen(name) {
+  currentScreen = name;
+  for (const n of ["home", "play", "mp", "garage", "settings"]) {
+    $("screen-" + n).classList.toggle("on", n === name);
+  }
+  menuNav.idx = -1;
+  document.querySelectorAll(".pad-focus").forEach((el) => el.classList.remove("pad-focus"));
+  window.scrollTo(0, 0);
+  if (name === "mp") mpRenderRoom();
+}
+document.querySelectorAll("[data-go]").forEach((b) =>
+  b.addEventListener("click", () => showScreen(b.dataset.go)));
+$("btnGoPlay").addEventListener("click", () => showScreen("play"));
+$("btnGoMp").addEventListener("click", () => showScreen("mp"));
+$("btnGoGarage").addEventListener("click", () => showScreen("garage"));
+$("btnGoSettings").addEventListener("click", () => showScreen("settings"));
+window.addEventListener("keydown", (e) => {
+  if (G.screen === "lobby" && e.code === "Escape" && currentScreen !== "home" &&
+      !(e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT"))) showScreen("home");
+});
+
+/* procedural Normandy backdrop: sky, drifting clouds, bocage,
+   village silhouette, fields, road, distant tanks + shell tracers */
+function drawHomeBackdrop(now) {
+  const c = $("homeCanvas");
+  if (!c || currentScreen !== "home") return;
+  const lobby = $("lobby");
+  const w = lobby.clientWidth, h = Math.max(lobby.clientHeight, window.innerHeight);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const horizon = h * 0.42;
+  const sky = g.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, "#4a83b4"); sky.addColorStop(0.42, "#84aec9");
+  sky.addColorStop(0.7, "#c3cfb4"); sky.addColorStop(0.9, "#ecd9ac"); sky.addColorStop(1, "#f4dfae");
+  g.fillStyle = sky; g.fillRect(0, 0, w, horizon + 2);
+  /* sun */
+  const sunX = w * 0.82, sunY = horizon * 0.34;
+  const glow = g.createRadialGradient(sunX, sunY, 4, sunX, sunY, Math.max(w, h) * 0.5);
+  glow.addColorStop(0, "rgba(255,240,196,0.85)"); glow.addColorStop(0.3, "rgba(255,226,165,0.3)");
+  glow.addColorStop(1, "rgba(255,226,165,0)");
+  g.fillStyle = glow; g.fillRect(0, 0, w, horizon);
+  g.fillStyle = "rgba(255,250,224,0.95)";
+  g.beginPath(); g.arc(sunX, sunY, 24, 0, Math.PI * 2); g.fill();
+  /* drifting clouds */
+  for (let layer = 0; layer < 2; layer++) {
+    const drift = REDUCED_MOTION ? 0 : now * (layer ? 0.011 : 0.006);
+    for (let i = 0; i < 7; i++) {
+      const span = w + 420;
+      const cx = (((i * 397 + layer * 211 + drift) % span) + span) % span - 210;
+      const cy = 30 + layer * 44 + ((i * 47 + layer * 31) % 3) * 34;
+      if (cy > horizon - 30) continue;
+      const sc = layer ? 1.25 : 0.8;
+      g.fillStyle = "rgba(168,184,198,0.55)"; /* cool belly */
+      g.beginPath();
+      g.ellipse(cx, cy + 9 * sc, 66 * sc, 13 * sc, 0, 0, Math.PI * 2);
+      g.ellipse(cx + 46 * sc, cy + 12 * sc, 44 * sc, 10 * sc, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "rgba(255,252,244,0.9)";
+      g.beginPath();
+      g.ellipse(cx, cy, 62 * sc, 17 * sc, 0, 0, Math.PI * 2);
+      g.ellipse(cx + 44 * sc, cy + 6 * sc, 44 * sc, 13 * sc, 0, 0, Math.PI * 2);
+      g.ellipse(cx - 46 * sc, cy + 7 * sc, 40 * sc, 12 * sc, 0, 0, Math.PI * 2);
+      g.ellipse(cx - 4 * sc, cy - 12 * sc, 34 * sc, 13 * sc, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "rgba(255,244,214,0.9)"; /* sunlit crown */
+      g.beginPath();
+      g.ellipse(cx - 6 * sc, cy - 14 * sc, 28 * sc, 8 * sc, -0.1, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  /* distant ridge + village + church spire */
+  g.fillStyle = "rgba(96,110,76,0.9)";
+  g.beginPath(); g.moveTo(0, horizon + 2);
+  for (let x = 0; x <= w; x += 42) {
+    g.lineTo(x, horizon - 12 - 13 * (0.5 + 0.5 * Math.sin(x * 0.008 + 1.7)));
+  }
+  g.lineTo(w, horizon + 2); g.closePath(); g.fill();
+  const vx = w * 0.16;
+  for (let i = 0; i < 6; i++) {
+    const hx = vx + i * 52, hh = 20 + ((i * 29) % 3) * 7;
+    g.fillStyle = "rgba(150,136,108,0.95)"; /* stone walls */
+    g.fillRect(hx, horizon - hh, 40, hh);
+    g.fillStyle = "rgba(120,70,52,0.95)"; /* tiled roofs */
+    g.beginPath();
+    g.moveTo(hx - 3, horizon - hh); g.lineTo(hx + 20, horizon - hh - 13); g.lineTo(hx + 43, horizon - hh);
+    g.closePath(); g.fill();
+    g.fillStyle = "rgba(255,214,140,0.9)"; /* lit windows */
+    g.fillRect(hx + 8, horizon - hh + 8, 5, 7);
+    g.fillRect(hx + 26, horizon - hh + 8, 5, 7);
+  }
+  g.fillRect(vx + 150, horizon - 44, 24, 44);
+  g.beginPath();
+  g.moveTo(vx + 150, horizon - 44); g.lineTo(vx + 162, horizon - 82); g.lineTo(vx + 174, horizon - 44);
+  g.closePath(); g.fill();
+  /* fields in perspective bands */
+  const bands = ["#7d8a4a", "#6d7a3f", "#87914f", "#5f7038", "#77843f", "#55663a"];
+  let y0 = horizon;
+  for (let i = 0; i < bands.length; i++) {
+    const bh = (h - horizon) * (0.07 + i * 0.045);
+    g.fillStyle = bands[i];
+    g.fillRect(0, y0, w, bh + 2);
+    /* crop texture strokes + mottling in each field band */
+    g.strokeStyle = i % 2 ? "rgba(240,230,170,0.14)" : "rgba(40,54,28,0.18)";
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = -20; x < w + 20; x += 46) {
+      g.moveTo(x + i * 13, y0 + bh);
+      g.lineTo(x + i * 13 + 26, y0 + 2);
+    }
+    g.stroke();
+    g.fillStyle = "rgba(168,158,102,0.16)";
+    for (let k = 0; k < 4; k++) {
+      g.beginPath();
+      g.ellipse(((k * 331 + i * 197) % Math.max(1, Math.round(w))), y0 + bh * 0.55,
+        70 + k * 22, Math.max(4, bh * 0.3), 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    /* hedgerow line at each band edge */
+    g.fillStyle = "rgba(46,66,34,0.55)";
+    for (let x = -10; x < w + 10; x += 34) {
+      const r = 5 + i * 1.7 + 2.6 * Math.sin(x * 0.045 + i * 2.1) + 1.8 * Math.sin(x * 0.013 + i);
+      g.beginPath(); g.arc(x, y0 + 2, r, 0, Math.PI * 2); g.fill();
+    }
+    y0 += bh;
+  }
+  g.fillStyle = "#4c5c34"; g.fillRect(0, y0, w, h - y0 + 2);
+  /* dirt road sweeping to the village */
+  g.fillStyle = "rgba(196,172,124,0.9)";
+  g.beginPath();
+  g.moveTo(w * 0.44, h); g.lineTo(w * 0.56, h);
+  g.lineTo(w * 0.30, horizon + 4); g.lineTo(w * 0.26, horizon + 4);
+  g.closePath(); g.fill();
+  g.strokeStyle = "rgba(150,126,84,0.55)"; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(w * 0.475, h); g.lineTo(w * 0.275, horizon + 4); g.stroke();
+  g.beginPath(); g.moveTo(w * 0.525, h); g.lineTo(w * 0.285, horizon + 4); g.stroke();
+  /* distant tank silhouettes crawling the ridge road */
+  const tankSil = (x, y, sc, dir, col) => {
+    g.save(); g.translate(x, y); g.scale(dir * sc, sc); g.fillStyle = col;
+    g.beginPath(); g.roundRect(-30, -9, 60, 10, 5); g.fill();
+    g.beginPath();
+    g.moveTo(-26, -9); g.lineTo(-14, -17); g.lineTo(18, -17); g.lineTo(28, -9);
+    g.closePath(); g.fill();
+    g.beginPath(); g.roundRect(-11, -26, 24, 10, 4); g.fill();
+    g.fillRect(10, -24, 34, 3.6);
+    g.restore();
+  };
+  const crawl = REDUCED_MOTION ? 0.3 : (now / 90000) % 1;
+  tankSil(w * (0.08 + crawl * 0.5), horizon - 16, 0.55, 1, "rgba(58,64,44,0.9)");
+  tankSil(w * (0.92 - crawl * 0.42), horizon - 30, 0.42, -1, "rgba(74,68,52,0.85)");
+  tankSil(w * 0.68, h * 0.62, 0.9, -1, "rgba(66,74,48,0.75)");
+  /* occasional shell tracer arcing over the fields */
+  if (!REDUCED_MOTION) {
+    const cyc = (now % 7000) / 7000;
+    if (cyc < 0.32) {
+      const t = cyc / 0.32;
+      const sx = w * (0.12 + t * 0.62);
+      const sy = horizon - 24 - Math.sin(t * Math.PI) * h * 0.17;
+      const grad = g.createLinearGradient(sx - 90, sy + 26, sx, sy);
+      grad.addColorStop(0, "rgba(255,190,90,0)"); grad.addColorStop(1, "rgba(255,220,150,0.95)");
+      g.strokeStyle = grad; g.lineWidth = 3; g.lineCap = "round";
+      g.beginPath(); g.moveTo(sx - 90, sy + 26); g.lineTo(sx, sy); g.stroke();
+      g.fillStyle = "#fff3d0";
+      g.beginPath(); g.arc(sx, sy, 3.2, 0, Math.PI * 2); g.fill();
+    }
+  }
+  /* foreground grass tufts */
+  g.strokeStyle = "rgba(38,52,28,0.8)"; g.lineWidth = 2;
+  for (let i = 0; i < 60; i++) {
+    const gx = ((i * 173) % Math.max(1, Math.round(w))) + Math.sin(i * 7.3) * 8;
+    const gy = h - ((i * 37) % 46);
+    const sway = REDUCED_MOTION ? 0 : Math.sin(now / 900 + i) * 2;
+    g.beginPath();
+    g.moveTo(gx, gy); g.lineTo(gx - 4 + sway, gy - 13);
+    g.moveTo(gx + 4, gy); g.lineTo(gx + 5 + sway, gy - 16);
+    g.moveTo(gx + 8, gy); g.lineTo(gx + 12 + sway, gy - 11);
+    g.stroke();
+  }
+  /* soft vignette so menu text stays readable */
+  const vg = g.createRadialGradient(w / 2, h * 0.42, Math.min(w, h) * 0.34, w / 2, h * 0.5, Math.max(w, h) * 0.82);
+  vg.addColorStop(0, "rgba(16,18,12,0)"); vg.addColorStop(1, "rgba(16,18,12,0.42)");
+  g.fillStyle = vg; g.fillRect(0, 0, w, h);
+}
+
+/* ---------- boot ---------- */
+$("padPanelSlotLobby").appendChild($("padPanel"));
+setMap(settings.mapId);
+renderLobby();
+(function bootInvite() {
+  MP.lastCode = (store.get("tank-last-room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (MP.lastCode) {
+    $("mpJoinCode").value = MP.lastCode;
+    $("mpLastRoom").textContent = "Last room: " + MP.lastCode;
+  }
+  let invite = "";
+  try { invite = (new URLSearchParams(location.search).get("room") || ""); } catch (e) { invite = ""; }
+  invite = invite.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  if (invite.length >= 4) {
+    MP.view = "join";
+    $("mpJoinCode").value = invite;
+    showScreen("mp");
+    if ((store.get("tank-callsign") || "").trim()) {
+      mpSetStatus("Invite to room " + invite + " — joining…");
+      setTimeout(() => mpJoinRoom(), 350);
+    } else {
+      mpSetStatus("You're invited to room " + invite + " — tap JOIN ROOM to play.", "good");
+      mpRenderRoom();
+    }
+  }
+})();
+syncToggles();
+resizeCanvas();
+requestAnimationFrame(frame);
+
+/* Test hooks (used to verify controller parsing/rumble with simulated
+   pads; harmless in normal play). */
+window.__tankTest = {
+  parsePad, decodeHat, collectPadDiagnostics, testVibrationDetailed,
+  rumblePad, effectParams, startBattle, quitToLobby, setPaused,
+  audio: {
+    unlock: audioUnlock, sfx,
+    state: () => ({ ctx: !!AU.ctx, ctxState: AU.ctx ? AU.ctx.state : null,
+      master: AU.master ? AU.master.gain.value : null,
+      quality: settings.quality, qualityLevel: qualityLevel(),
+      fps: Math.round(Q.fps), emaMs: Math.round(Q.ema * 10) / 10,
+      particles: G.particles.length, particleBudget: particleBudget(),
+      flashes: G.flashes.length, scorch: G.scorch.length,
+      volMaster: settings.volMaster, volSfx: settings.volSfx, volAmbient: settings.volAmbient,
+      filmGrain: settings.filmGrain, weather: G.weather }),
+    setQuality: (q) => { settings.quality = q; saveSettings(); syncToggles(); resizeCanvas(); },
+    setWeather: (w) => { G.weather = w; G.weatherUntil = performance.now() + 600000; },
+    explodeAtPlayer: () => { if (G.player) explode(G.player.x + 120, G.player.y, true); },
+  },
+  getState: () => ({
+    screen: G.screen, mode: G.mode, paused: G.paused,
+    playerHp: G.player ? G.player.hp : null,
+    playerDead: G.player ? G.player.dead : null,
+    bots: G.bots.length, botsAlive: G.bots.filter((b) => b.hp > 0).length,
+    score: Object.assign({}, G.score), endState: G.endState,
+    padDetected: !!activePad, vibration: settings.vibration,
+  }),
+  setMode: (m) => { settings.mode = m; renderLobby(); },
+  setMap: (id) => { settings.mapId = id; setMap(id); saveSettings(); renderLobby(); return CURMAP.id; },
+  map: {
+    get obstacles() { return OBSTACLES; },
+    get trees() { return TREES; },
+    get coverSpots() { return COVER_SPOTS; },
+    get zones() { return ZONES; },
+    get roads() { return ROADS; },
+    collideCircle, pointBlocked, clearSpawn, coverAt, lineOfSight, shellBlocked,
+    showScreen, screen: () => currentScreen,
+    playerHidden: () => !!(G.player && G.player.hidden),
+    teleportPlayer: (x, y, hull) => { if (G.player) { G.player.x = x; G.player.y = y; G.player.speed = 0;
+      if (hull != null) { G.player.hull = hull; G.player.turret = hull; } } },
+    damageObstacleAt: (x, y, dmg) => {
+      let best = -1, bd = 1e9;
+      OBSTACLES.forEach((o, oi) => {
+        const d = Math.hypot(o.x + o.w / 2 - x, o.y + o.h / 2 - y);
+        if (d < bd) { bd = d; best = oi; }
+      });
+      if (best >= 0) damageObstacle(best, dmg == null ? 9999 : dmg, true, {});
+      return best >= 0 ? OBSTACLES[best].kind : null;
+    },
+    destroyedObstacles: () => [...G.destroyedObstacles].map((oi) => OBSTACLES[oi].kind),
+    obstacleHpAt: (x, y) => {
+      let best = -1, bd = 1e9;
+      OBSTACLES.forEach((o, oi) => {
+        const d = Math.hypot(o.x + o.w / 2 - x, o.y + o.h / 2 - y);
+        if (d < bd) { bd = d; best = oi; }
+      });
+      return best >= 0 ? (G.obstacleHp[best] == null ? OBSTACLE_HP[OBSTACLES[best].kind] : G.obstacleHp[best]) : null;
+    },
+    current: () => CURMAP.id,
+    list: () => Object.keys(MAPS),
+    setMap: (id) => { settings.mapId = id; setMap(id); saveSettings(); renderLobby(); return CURMAP.id; },
+    terrainFactor, onRoad, spawnPoint, extractFor,
+    weather: () => G.weather,
+    setWeather: (w) => { G.weather = w; G.weatherUntil = performance.now() + 600000; },
+    barrels: () => G.barrels.map((b) => ({ x: b.x, y: b.y, dead: b.dead })),
+    kits: () => G.kits.map((k) => ({ x: k.x, y: k.y })),
+    structures: () => G.structures.map((st) => ({ kind: st.kind, team: st.team, hp: st.hp, x: st.x, y: st.y })),
+    crates: () => G.crates.map((c) => ({ x: c.x, y: c.y, home: c.home, state: c.state })),
+    trucks: () => G.trucks.map((t) => ({ x: Math.round(t.x), y: Math.round(t.y), hp: Math.round(t.hp), done: t.done })),
+    playerPos: () => G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y), speed: Math.round(G.player.speed || 0) } : null,
+    botsPos: () => G.bots.map((b) => ({ name: b.name, team: b.team, x: Math.round(b.x), y: Math.round(b.y), hp: Math.round(b.hp), boss: !!b.boss })),
+  },
+  hurtPlayerForTest: (dmg, crit) => { if (G.player) { G.player.protectUntil = 0; hurtPlayer(dmg, G.enemy, !!crit); } },
+  mp: {
+    createRoom: mpCreateRoom,
+    inviteText: (code) => mpInviteText(code),
+    showScreen,
+    joinRoom: (code) => { $("mpJoinCode").value = code; mpJoinRoom(); },
+    startMatch: () => mpHostStartMatch(false),
+    leaveRoom: mpLeaveRoom,
+    hostOnConn: mpHostOnConn,
+    applyLobby: (lobby) => mpApplyLobby(lobby),
+    debugHost: () => { /* simulated host room for UI verification without a live peer */
+      MP.active = true; MP.role = "host"; MP.code = "TESTX"; MP.myId = "host"; MP.phase = "lobby";
+      MP.players = [{ id: "host", name: settings.callsign || "Host", team: "blue",
+        tankId: settings.tankId, ready: true, host: true, ping: 0 }];
+      mpRenderRoom();
+    },
+    setSettings: (patch) => { Object.assign(MP.settings, patch || {}); if (MP.role === "host") mpBroadcastLobby(); mpRenderRoom(); },
+    setReady: (v) => { const me = mpLocalPlayer(); if (me) { me.ready = !!v; mpSyncLocalProfile(); } },
+    getState: () => ({
+      active: MP.active, role: MP.role, code: MP.code, phase: MP.phase, myId: MP.myId,
+      settings: Object.assign({}, MP.settings),
+      players: MP.players.map((pl) => ({ id: pl.id, name: pl.name, team: pl.team, tankId: pl.tankId, ready: !!pl.ready, host: !!pl.host, ping: pl.ping })),
+      entities: MP.viewEntities.map((e) => ({ id: e.id, name: e.name, team: e.team, human: !!e.human, isAI: !!e.isAI,
+        x: Math.round(e.x), y: Math.round(e.y), hp: Math.round(e.hp), kills: e.kills, dead: !!e.dead })),
+      score: Object.assign({}, G.score), pingMs: MP.pingMs,
+      conns: MP.conns.size, effectiveAi: mpEffectiveAiCount(), clientId: MP.clientId,
+      playerHp: G.player ? Math.round(G.player.hp) : null,
+      playerPos: G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y) } : null,
+      screen: G.screen, endState: G.endState, status: MP.status,
+      shells: G.shells.length, feed: G.feed.map((f) => f.text),
+      ammo: Object.assign({}, G.ammo), mineCount: G.mineCount,
+    }),
+  },
+};
