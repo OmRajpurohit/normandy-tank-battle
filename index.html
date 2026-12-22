@@ -311,6 +311,17 @@
   .sub-card h3:first-child { margin-top: 0; }
   .modes { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); }
   @media (min-width: 760px) { .modes { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); } }
+  .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 560px) { .maps { grid-template-columns: 1fr; } }
+  .mapcard { text-align: left; background: var(--panel2); border: 2px solid var(--line); color: #e8e4d8;
+    border-radius: 12px; padding: 9px; min-height: 44px; }
+  .mapcard canvas { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .mapcard .mapname { font-weight: 800; font-size: 16px; margin-top: 7px; text-transform: uppercase; letter-spacing: .03em; }
+  .mapcard .maptag { color: var(--khaki); font-size: 12.5px; line-height: 1.4; margin-top: 2px; }
+  .mapcard[aria-pressed="true"] { border-color: #ffb45a; background: rgba(74,62,28,.55); }
+  .mapcard:disabled { opacity: .75; cursor: default; }
+  .maps.compact .mapname { font-size: 13.5px; }
+  .maps.compact .maptag { font-size: 11.5px; }
   .mode { min-height: 96px; }
   .mode .mname { font-size: 17px; }
   .mode .mtag { font-size: 13px; }
@@ -410,6 +421,8 @@
         <h2>▶ Play</h2>
       </div>
       <div class="sub-card">
+        <h3>Map</h3>
+        <div class="maps" id="mapGrid" role="group" aria-label="Battlefield map"></div>
         <h3>Mode</h3>
         <div class="modes" id="modeGrid"></div>
         <div class="objective" id="modeObjective"></div>
@@ -493,6 +506,8 @@
           <button type="button" class="btn settings-toggle" id="mpSettingsToggle" aria-expanded="false">⚙ Room settings ▸</button>
           <div id="mpSettingsWrap" class="hidden">
             <h3>Match settings <span class="hint" id="mpSettingsWho"></span></h3>
+            <div class="field" style="margin-bottom:12px"><label>Map</label>
+              <div class="maps compact" id="mpMapGrid" role="group" aria-label="Room map"></div></div>
             <div class="field" style="margin-bottom:12px"><label>Mode</label>
               <div class="seg" id="mpTeamsSeg" role="group" aria-label="Teams or free for all">
                 <button type="button" data-mpteams="teams" aria-pressed="true">🔵🔴 Teams — Red vs Blue</button>
@@ -607,6 +622,7 @@
           <li><strong>Keyboard:</strong> <strong>W/S</strong> drive · <strong>A/D</strong> turn · <strong>←/→</strong> turret · <strong>↑/↓</strong> aim range · <strong>Space</strong> fire · <strong>Shift</strong> boost · <strong>1/2/3</strong> ammo · <strong>F</strong> mine · <strong>Z/X/C</strong> squad · <strong>R</strong> repair · <strong>Esc/P</strong> pause · <strong>M</strong> mute. Mouse aims, click fires.</li>
           <li><strong>Touch:</strong> left joystick drives, tap/drag to aim, FIRE shoots.</li>
           <li><strong>Hiding:</strong> stop still beside a hedgerow, haystack, ruin, sandbags or trees — or inside a crater/trench — and you go <strong>HIDDEN</strong>: enemy AI spots you much later and aim assist loses lock. Firing or moving reveals you. Cover blocks shells, so shoot from behind it.</li>
+          <li><strong>Operation: Desert Storm:</strong> village, military base, rocky canyon, open dunes and an oil refinery. Sand slows you off-road — desert roads are full speed. Watch for <strong>sandstorms</strong> (short view, weak radar) and shoot the refinery <strong>fuel tanks</strong> from a safe distance: they chain-explode.</li>
           <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair kits</strong> refill 60% HP.</li>
         </ul>
       </section>
@@ -798,7 +814,7 @@ const TANKS = [
 ];
 const tankById = (id) => TANKS.find((t) => t.id === id) || TANKS[0];
 const WORLD = { w: 2400, h: 1600 };
-const OBSTACLES = [
+const NORMANDY_OBSTACLES = [
   { x:0, y:292, w:410, h:18, kind:"wall" }, { x:750, y:292, w:540, h:18, kind:"wall" }, { x:1630, y:292, w:770, h:18, kind:"wall" },
   { x:920, y:372, w:66, h:46, kind:"bunker" }, { x:1720, y:366, w:66, h:46, kind:"bunker" },
   { x:110, y:570, w:280, h:24, kind:"hedge" }, { x:860, y:570, w:230, h:24, kind:"hedge" }, { x:1620, y:550, w:280, h:24, kind:"hedge" },
@@ -838,14 +854,16 @@ const OBSTACLES = [
   { x:980, y:1420, w:180, h:34, kind:"trench" }, { x:1020, y:415, w:150, h:34, kind:"trench" },
 ];
 /* solid = tanks cannot enter; crater/trench are enterable hiding pits */
-const SOLID_KINDS = new Set(["wall", "bunker", "house", "hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck"]);
-const COVER_KINDS = new Set(["hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck", "crater", "trench"]);
-const TREES = (() => {
+const SOLID_KINDS = new Set(["wall", "bunker", "house", "hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck",
+  "sandstone", "rock", "tower", "fueltank", "pipeline", "warehouse"]);
+const COVER_KINDS = new Set(["hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck", "crater", "trench",
+  "rock", "tower", "pipeline", "dune"]);
+const NORMANDY_TREES = (() => {
   const trees = []; let s = 19440606;
   const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
   for (let i = 0; i < 42; i++) {
     const x = 60 + rnd() * (WORLD.w - 120), y = 360 + rnd() * (WORLD.h - 440);
-    if (OBSTACLES.some((o) => x > o.x - 40 && x < o.x + o.w + 40 && y > o.y - 40 && y < o.y + o.h + 40)) continue;
+    if (NORMANDY_OBSTACLES.some((o) => x > o.x - 40 && x < o.x + o.w + 40 && y > o.y - 40 && y < o.y + o.h + 40)) continue;
     if (Math.abs(x - 1200) < 300 && Math.abs(y - 820) < 270) continue;
     if (Math.hypot(x - 520, y - 470) < 230) continue;
     if (Math.hypot(x - 1900, y - 1120) < 230) continue;
@@ -857,27 +875,28 @@ const TREES = (() => {
     [240,1320],[278,1352],[2180,760],[2144,798],[560,640],[596,672],[1760,1240],[1796,1272]];
   for (const gp of groves) {
     const x = gp[0], y = gp[1];
-    if (OBSTACLES.some((o) => x > o.x - 34 && x < o.x + o.w + 34 && y > o.y - 34 && y < o.y + o.h + 34)) continue;
+    if (NORMANDY_OBSTACLES.some((o) => x > o.x - 34 && x < o.x + o.w + 34 && y > o.y - 34 && y < o.y + o.h + 34)) continue;
     if (trees.some((t) => Math.hypot(t.x - x, t.y - y) < 44)) continue;
     trees.push({ x, y, r: 21 });
   }
   return trees;
 })();
-const OBSTACLE_HP = { hedge:150, wall:520, bunker:950, house:680, sandbag:240, stonewall:420, ruin:560, haystack:90, wreck:700, crater:99999, trench:99999 };
+const OBSTACLE_HP = { hedge:150, wall:520, bunker:950, house:680, sandbag:240, stonewall:420, ruin:560, haystack:90, wreck:700, crater:99999, trench:99999,
+  sandstone:620, rock:99999, tower:420, fueltank:120, pipeline:300, warehouse:760, dune:99999 };
 const TREE_HP = 95;
-const ZONES = [
+const NORMANDY_ZONES = [
   { id:"A", name:"Beachhead", x:700, y:470, r:115 },
   { id:"B", name:"Village", x:1195, y:825, r:130 },
   { id:"C", name:"Crossroads", x:1850, y:1180, r:115 },
 ];
-const ROADS = [
+const NORMANDY_ROADS = [
   { pts:[[580,250],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180],[2200,1400]], w:52 },
   { pts:[[1460,250],[1460,480],[1330,700],[1195,825]], w:44 },
   { pts:[[120,1450],[700,1330],[1195,1100],[1850,1180],[2330,1120]], w:44 },
   { pts:[[260,330],[900,345],[1700,340],[2330,360]], w:40 },
 ];
 /* seeded ground decor: grass/dirt patches, field fences (purely visual) */
-const GROUND_DECOR = (() => {
+const NORMANDY_DECOR = (() => {
   let seed = 6061944;
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   const patches = [];
@@ -893,6 +912,266 @@ const GROUND_DECOR = (() => {
   ];
   return { patches, tufts, fences };
 })();
+
+/* ================================================================
+   Maps: data-driven battlefields. OBSTACLES / TREES / ZONES /
+   ROADS / GROUND_DECOR / COVER_SPOTS / KIT_SPOTS / CONVOY_ROUTES
+   are active-map pointers swapped by setMap(); every system
+   (collision, LOS, hiding, shells, AI, minimap, rendering)
+   reads the pointers, so both maps share all mechanics.
+   ================================================================ */
+const DESERT_OBSTACLES = [
+  /* --- mountain ring (boundary rocks) --- */
+  { x:60, y:64, w:340, h:52, kind:"rock" }, { x:460, y:64, w:300, h:52, kind:"rock" },
+  { x:1640, y:64, w:360, h:52, kind:"rock" }, { x:2060, y:64, w:300, h:52, kind:"rock" },
+  { x:36, y:180, w:52, h:300, kind:"rock" }, { x:36, y:900, w:52, h:260, kind:"rock" },
+  { x:2312, y:700, w:52, h:320, kind:"rock" }, { x:2312, y:1450, w:52, h:120, kind:"rock" },
+  { x:200, y:1520, w:420, h:52, kind:"rock" }, { x:900, y:1520, w:460, h:52, kind:"rock" },
+  { x:1600, y:1520, w:420, h:52, kind:"rock" },
+  /* --- Zone A: Desert Village (west) --- */
+  { x:250, y:640, w:100, h:72, kind:"sandstone" }, { x:480, y:630, w:104, h:74, kind:"sandstone" },
+  { x:270, y:850, w:96, h:70, kind:"sandstone" }, { x:490, y:860, w:100, h:72, kind:"sandstone" },
+  { x:640, y:700, w:92, h:68, kind:"sandstone" }, { x:640, y:880, w:86, h:64, kind:"ruin" },
+  { x:590, y:600, w:54, h:54, kind:"tower" },
+  { x:430, y:960, w:66, h:46, kind:"bunker" },
+  { x:740, y:700, w:20, h:70, kind:"sandbag" }, { x:740, y:870, w:20, h:70, kind:"sandbag" },
+  { x:170, y:700, w:20, h:70, kind:"sandbag" }, { x:170, y:870, w:20, h:70, kind:"sandbag" },
+  { x:390, y:730, w:18, h:60, kind:"sandbag" },
+  { x:760, y:900, w:84, h:44, kind:"wreck" },
+  { x:300, y:1020, w:100, h:72, kind:"crater" }, { x:520, y:1000, w:170, h:34, kind:"trench" },
+  { x:560, y:400, w:84, h:62, kind:"ruin" }, { x:660, y:260, w:90, h:64, kind:"rock" },
+  { x:760, y:560, w:160, h:34, kind:"trench" },
+  /* --- Zone B: Military Base (north-east) --- */
+  { x:1720, y:220, w:240, h:18, kind:"wall" }, { x:2080, y:220, w:210, h:18, kind:"wall" },
+  { x:1720, y:622, w:200, h:18, kind:"wall" }, { x:2060, y:622, w:230, h:18, kind:"wall" },
+  { x:1720, y:220, w:18, h:150, kind:"wall" }, { x:1720, y:500, w:18, h:140, kind:"wall" },
+  { x:2272, y:220, w:18, h:420, kind:"wall" },
+  { x:1770, y:242, w:54, h:54, kind:"tower" }, { x:2180, y:250, w:54, h:54, kind:"tower" },
+  { x:1880, y:260, w:110, h:70, kind:"sandstone" },
+  { x:2100, y:330, w:120, h:76, kind:"warehouse" },
+  { x:2180, y:540, w:66, h:46, kind:"bunker" },
+  { x:2200, y:450, w:64, h:64, kind:"fueltank" },
+  { x:2020, y:270, w:110, h:20, kind:"stonewall" },
+  { x:1850, y:580, w:110, h:20, kind:"sandbag" },
+  { x:1600, y:430, w:34, h:170, kind:"trench" }, { x:1580, y:620, w:100, h:72, kind:"crater" },
+  { x:1640, y:290, w:76, h:40, kind:"wreck" }, { x:1500, y:500, w:100, h:20, kind:"sandbag" },
+  /* --- Zone C: Rocky Canyon (north-centre, winding S) --- */
+  { x:800, y:110, w:300, h:80, kind:"rock" }, { x:1250, y:100, w:300, h:84, kind:"rock" },
+  { x:900, y:300, w:260, h:76, kind:"rock" }, { x:1330, y:290, w:220, h:80, kind:"rock" },
+  { x:780, y:470, w:240, h:72, kind:"rock" }, { x:1180, y:480, w:300, h:76, kind:"rock" },
+  { x:760, y:200, w:70, h:180, kind:"rock" }, { x:1560, y:180, w:76, h:200, kind:"rock" },
+  { x:1000, y:196, w:110, h:50, kind:"rock", ledge:true },
+  { x:1400, y:390, w:110, h:50, kind:"rock", ledge:true },
+  { x:1040, y:250, w:90, h:18, kind:"sandbag" },
+  { x:980, y:410, w:84, h:44, kind:"wreck" },
+  { x:1240, y:400, w:160, h:34, kind:"trench" },
+  { x:860, y:560, w:100, h:70, kind:"crater" },
+  /* --- centre crossroads / abandoned outpost --- */
+  { x:1120, y:700, w:90, h:66, kind:"ruin" }, { x:1320, y:690, w:100, h:66, kind:"sandstone" },
+  { x:1260, y:880, w:66, h:46, kind:"bunker" },
+  { x:1020, y:856, w:112, h:20, kind:"sandbag" },
+  { x:1460, y:620, w:20, h:100, kind:"stonewall" },
+  { x:900, y:720, w:84, h:44, kind:"wreck" },
+  { x:1450, y:860, w:100, h:72, kind:"crater" },
+  { x:1080, y:960, w:170, h:34, kind:"trench" },
+  /* --- Zone D: Open Desert (south-centre) --- */
+  { x:850, y:1000, w:280, h:100, kind:"dune" }, { x:1300, y:1010, w:300, h:105, kind:"dune" },
+  { x:1000, y:1400, w:300, h:110, kind:"dune" }, { x:1500, y:1410, w:280, h:100, kind:"dune" },
+  { x:620, y:1080, w:190, h:85, kind:"dune" },
+  { x:760, y:1160, w:150, h:20, kind:"stonewall" }, { x:1140, y:1130, w:20, h:110, kind:"stonewall" },
+  { x:1600, y:1120, w:150, h:20, kind:"stonewall" },
+  { x:1020, y:1180, w:100, h:20, kind:"sandbag" }, { x:1420, y:1240, w:112, h:20, kind:"sandbag" },
+  { x:900, y:1220, w:84, h:44, kind:"wreck" }, { x:1560, y:1200, w:84, h:44, kind:"wreck" },
+  { x:1150, y:1380, w:104, h:74, kind:"crater" }, { x:720, y:1420, w:180, h:34, kind:"trench" },
+  { x:1680, y:1020, w:86, h:64, kind:"ruin" }, { x:680, y:960, w:66, h:46, kind:"bunker" },
+  { x:820, y:1340, w:56, h:56, kind:"haystack" }, { x:1380, y:1160, w:56, h:56, kind:"haystack" },
+  { x:560, y:1080, w:90, h:64, kind:"rock" }, { x:1700, y:1140, w:96, h:64, kind:"rock" },
+  /* --- Zone E: Abandoned Oil Refinery (south-east) --- */
+  { x:1880, y:940, w:150, h:90, kind:"warehouse" }, { x:2120, y:960, w:140, h:86, kind:"warehouse" },
+  { x:1900, y:1120, w:84, h:84, kind:"fueltank" }, { x:2040, y:1100, w:84, h:84, kind:"fueltank" },
+  { x:2180, y:1140, w:76, h:76, kind:"fueltank" },
+  { x:1880, y:1052, w:150, h:22, kind:"pipeline" }, { x:2100, y:1052, w:160, h:22, kind:"pipeline" },
+  { x:1990, y:1210, w:22, h:150, kind:"pipeline" },
+  { x:2246, y:880, w:50, h:50, kind:"tower" },
+  { x:1810, y:1180, w:20, h:90, kind:"sandbag" },
+  { x:2140, y:1280, w:86, h:64, kind:"ruin" },
+  { x:2040, y:1330, w:84, h:44, kind:"wreck" },
+  { x:1840, y:1360, w:170, h:34, kind:"trench" },
+  /* --- oasis / blue outpost (south-west) --- */
+  { x:90, y:1330, w:20, h:110, kind:"sandbag" },
+  { x:90, y:1050, w:90, h:64, kind:"rock" },
+  { x:430, y:1080, w:100, h:72, kind:"crater" },
+];
+const DESERT_PALMS = [
+  [180,1160,22],[300,1060,19],[520,1160,21],[560,1240,18],[170,1470,20],[620,1470,19],[470,1470,18],[120,1280,19],
+  [210,600,20],[660,600,19],[160,980,21],[700,980,18],[380,540,18],[560,1010,19],
+  [1120,660,21],[1360,640,19],[1240,700,18],[1000,670,19],[1500,640,20],
+  [820,620,19],[1540,660,18],[1290,330,17],[1240,450,17],
+  [1840,880,19],[2280,1420,20],[900,960,17],[1660,1180,17],[700,1340,18],[1340,1360,17],
+  [1660,360,19],[1520,860,18],[260,340,18],[520,240,17],[2100,780,18],[900,1480,17],
+].map((p) => ({ x:p[0], y:p[1], r:p[2] }));
+const DESERT_ZONES = [
+  { id:"A", name:"Desert Village", x:450, y:820, r:125 },
+  { id:"B", name:"Military Base", x:2000, y:430, r:125 },
+  { id:"C", name:"Oil Refinery", x:2050, y:1240, r:125 },
+];
+const DESERT_ROADS = [
+  { pts:[[120,820],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[1990,660],[2000,560]], w:54 },
+  { pts:[[450,820],[450,560],[620,520],[850,600],[1200,620],[1560,590],[1720,435],[1900,435]], w:44 },
+  { pts:[[320,1300],[900,1300],[1400,1300],[1900,1300],[1855,1150]], w:48 },
+  { pts:[[320,1300],[230,1080],[230,820],[450,820]], w:44 },
+  { pts:[[1200,820],[1200,1120],[1200,1300]], w:42 },
+  { pts:[[1550,760],[1800,920],[1855,1150]], w:42 },
+  { pts:[[1175,150],[1175,260],[1245,380],[1100,520],[1200,620]], w:40 },
+];
+
+/* seeded desert ground decor: sand patches, dry tufts, stone lines */
+const DESERT_DECOR = (() => {
+  let seed = 19910117;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const patches = [];
+  for (let i = 0; i < 250; i++) {
+    patches.push({ x: 40 + rnd() * (WORLD.w - 80), y: 90 + rnd() * (WORLD.h - 150),
+      r: 30 + rnd() * 88, kind: rnd(), a: rnd() * Math.PI });
+  }
+  const tufts = [];
+  for (let i = 0; i < 320; i++) tufts.push({ x: 30 + rnd() * (WORLD.w - 60), y: 90 + rnd() * (WORLD.h - 140), k: rnd() });
+  const fences = [
+    [820,660,1120,660],[1500,900,1780,900],[620,1180,620,1420],[1880,760,2200,760],
+  ];
+  return { patches, tufts, fences };
+})();
+const MAPS = {
+  normandy: {
+    id: "normandy", name: "Normandy", icon: "🌿",
+    tagline: "Bocage hedgerows, village and beachhead",
+    desc: "Hedgerow pockets, a stone village and the Channel beach. Rain and fog roll in.",
+    obstacles: NORMANDY_OBSTACLES, trees: NORMANDY_TREES, zones: NORMANDY_ZONES,
+    roads: NORMANDY_ROADS, decor: NORMANDY_DECOR,
+    pocketSpots: [[225,786],[2055,611],[495,1300],[2215,1340]],
+    minY: 178, guardY: 335, coverMinY: 380, kitMinY: 360, artyMinY: 360, supplyMinY: 420, ambushMinY: 380,
+    sandSlow: 1, weatherSet: ["clear", "fog", "rain", "dust"],
+    spawns: { blue: [[340,520],[440,605],[540,520]], red: [[2060,1010],[1960,1105],[1860,1010]] },
+    hull: { blue: 0.6, red: Math.PI + 0.6 },
+    extract: { blue: { x:430, y:520 }, red: { x:1970, y:1080 } },
+    crates: { blue: [[420,620],[300,450],[520,380]], red: [[1980,980],[2100,1150],[1880,1250]] },
+    kitSpots: [[700,470],[1195,825],[1850,1180],[520,1080],[1500,640],[900,1250],[1750,450],[380,820]],
+    barrels: [[640,640],[905,760],[1500,640],[1750,900],[520,1080],[1100,1120],[2050,760],[380,820],[1350,420],[820,420],[1900,1300],[650,1400]],
+    ltsSpots: [[350,500],[2050,500],[350,1350],[2050,1350],[1200,420],[700,1250],[1750,700]],
+    ffaSpawns: [[350,500],[2050,500],[350,1350],[2050,1350],[1200,450],[700,1250],[1750,700],[520,820],[1900,1250],[900,520],[1500,1350],[1200,1100]],
+    bossSpawn: [1750, 820],
+    survivalSpots: [[2050,500],[2050,1150],[1500,420],[1200,1350]],
+    convoyRoutes: [
+      [[580,300],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180]],
+      [[580,300],[580,470],[700,900],[760,1280],[1300,1330],[1850,1180]],
+    ],
+    truckStart: { x:580, y:300, angle:Math.PI / 2, stepX:-8, stepY:95 },
+    convoyDestName: "the crossroads",
+    baseCenters: { blue: [430,560], red: [1970,1040] },
+    ambientStructures: [
+      { id:"f-a", kind:"fence", team:"blue", x:760, y:880, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-b", kind:"fence", team:"red", x:1520, y:740, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-c", kind:"fence", team:"blue", x:1020, y:1230, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"radar-mid", kind:"radar", team:"red", x:1230, y:560, w:54, h:54, hp:600, maxHp:600, reload:0, label:"Radar post" },
+    ],
+    shrinkCenter: [1200, 820],
+    zoneLabels: [],
+  },
+  desert: {
+    id: "desert", name: "Operation: Desert Storm", icon: "🌵",
+    tagline: "Village · military base · canyon · dunes · oil refinery",
+    desc: "Sandstone village, fortified base, winding canyon, open dunes and an explosive refinery. Sand slows you off-road; sandstorms kill visibility.",
+    obstacles: DESERT_OBSTACLES, trees: DESERT_PALMS, zones: DESERT_ZONES,
+    roads: DESERT_ROADS, decor: DESERT_DECOR,
+    pocketSpots: [[450,760],[2000,430],[1200,820],[2055,1150]],
+    minY: 64, guardY: 150, coverMinY: 130, kitMinY: 110, artyMinY: 120, supplyMinY: 160, ambushMinY: 140,
+    sandSlow: 0.87, weatherSet: ["clear", "clear", "dust", "sandstorm"],
+    spawns: { blue: [[300,1300],[400,1380],[220,1210]], red: [[2050,330],[2140,460],[1960,540]] },
+    hull: { blue: -0.5, red: Math.PI - 0.5 },
+    extract: { blue: { x:320, y:1300 }, red: { x:2000, y:430 } },
+    crates: { blue: [[450,760],[320,1180],[600,980]], red: [[1900,430],[2100,470],[2050,1240]] },
+    kitSpots: [[450,820],[2000,430],[2075,990],[1200,820],[1200,1240],[1200,360],[320,1180],[900,620]],
+    barrels: [[1860,600],[2220,600],[1960,1080],[2140,1080],[2060,1240],[420,760],[1200,360],[1240,780],[1100,1280],[1600,1180],[460,1240],[700,520]],
+    ltsSpots: [[450,820],[2050,330],[1200,360],[320,1300],[2050,1240],[1200,820],[1200,1240]],
+    ffaSpawns: [[450,820],[2050,330],[320,1300],[2050,1240],[1200,360],[1200,1240],[2000,430],[700,620],[1600,820],[900,1300],[2140,460],[1200,820]],
+    bossSpawn: [1250, 1180],
+    survivalSpots: [[1200,300],[2050,330],[2050,1240],[900,420]],
+    convoyRoutes: [
+      [[300,820],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[1990,660],[2000,560]],
+      [[300,820],[230,820],[230,1080],[320,1300],[900,1300],[1400,1300],[1900,1300],[1855,1150],[1800,920],[1550,760],[1800,700],[1990,660],[2000,560]],
+    ],
+    truckStart: { x:300, y:820, angle:0, stepX:-85, stepY:0 },
+    convoyDestName: "the military base",
+    baseCenters: { blue: [330,1300], red: [2020,430] },
+    ambientStructures: [
+      { id:"f-a", kind:"fence", team:"blue", x:760, y:900, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-b", kind:"fence", team:"red", x:1746, y:1080, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-c", kind:"fence", team:"blue", x:1080, y:1080, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"radar-mid", kind:"radar", team:"red", x:1240, y:660, w:54, h:54, hp:600, maxHp:600, reload:0, label:"Radar post" },
+    ],
+    shrinkCenter: [1200, 820],
+    zoneLabels: [
+      { id:"A", name:"Village", x:450, y:600 }, { id:"B", name:"Military Base", x:2000, y:255 },
+      { id:"C", name:"Canyon", x:1200, y:250 }, { id:"D", name:"Open Desert", x:1200, y:990 },
+      { id:"E", name:"Refinery", x:2050, y:905 },
+    ],
+  },
+};
+const mapById = (id) => MAPS[id] || MAPS.normandy;
+/* active-map pointers (swapped by setMap) */
+let CURMAP = MAPS.normandy;
+let OBSTACLES = CURMAP.obstacles, TREES = CURMAP.trees, ZONES = CURMAP.zones;
+let ROADS = CURMAP.roads, GROUND_DECOR = CURMAP.decor, COVER_SPOTS = [];
+let KIT_SPOTS = CURMAP.kitSpots, CONVOY_ROUTES = CURMAP.convoyRoutes;
+let MP_FFA_SPAWNS = CURMAP.ffaSpawns;
+function setMap(id) {
+  CURMAP = mapById(id);
+  OBSTACLES = CURMAP.obstacles; TREES = CURMAP.trees; ZONES = CURMAP.zones;
+  ROADS = CURMAP.roads; GROUND_DECOR = CURMAP.decor;
+  KIT_SPOTS = CURMAP.kitSpots; CONVOY_ROUTES = CURMAP.convoyRoutes;
+  MP_FFA_SPAWNS = CURMAP.ffaSpawns;
+  if (!CURMAP.coverSpots) CURMAP.coverSpots = computeCoverSpots(CURMAP);
+  COVER_SPOTS = CURMAP.coverSpots;
+  return CURMAP;
+}
+/* desert sand: full speed on packed roads, slower off-road */
+function onRoad(x, y) {
+  for (const road of ROADS) {
+    const half = road.w / 2 + 8;
+    for (let i = 0; i < road.pts.length - 1; i++) {
+      const ax = road.pts[i][0], ay = road.pts[i][1], bx = road.pts[i + 1][0], by = road.pts[i + 1][1];
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0, 1);
+      if (Math.hypot(x - (ax + dx * t), y - (ay + dy * t)) < half) return true;
+    }
+  }
+  return false;
+}
+function terrainFactor(x, y) {
+  if (CURMAP.sandSlow >= 1) return 1;
+  return onRoad(x, y) ? 1 : CURMAP.sandSlow;
+}
+/* per-map weather: Normandy fog/rain/dust, desert dust/sandstorm */
+function rollWeather(current) {
+  const options = CURMAP.weatherSet.filter((w) => w !== current);
+  return options[Math.floor(Math.random() * options.length)];
+}
+function weatherBanner(w) {
+  if (w === "sandstorm") return "🏜 SANDSTORM! Visibility and radar are crippled — slow down, use cover and watch for ambushes!";
+  if (w === "fog") return "🌫 Fog rolling in — visibility and AI detection reduced. Watch the minimap!";
+  if (w === "rain") return "🌧 Rain starting — slightly slower driving, shorter spotting range.";
+  if (w === "dust") return CURMAP.id === "desert"
+    ? "🌪 Dust haze blowing in — shorter spotting range. A sandstorm may follow."
+    : "🌪 Dust storm blowing in — grit in the air, shorter spotting range.";
+  return CURMAP.id === "desert" ? "☀ Skies clearing over the desert." : "☀ Skies clearing over Normandy.";
+}
+function weatherLabel(w) {
+  return w === "sandstorm" ? "🏜 SANDSTORM — near-zero view"
+    : w === "fog" ? "🌫 Fog — short view"
+    : w === "rain" ? "🌧 Rain"
+    : w === "dust" ? (CURMAP.id === "desert" ? "🌪 Dust haze" : "🌪 Dust storm")
+    : "☀ Clear";
+}
 /* colour shading for sun-lit faces */
 const _shadeCache = new Map();
 function shade(hex, f) {
@@ -1005,7 +1284,7 @@ function collideCircle(p, r) {
      a tank can never end a frame inside or overlapping a solid object */
   for (let pass = 0; pass < 3; pass++) {
     p.x = clamp(p.x, r + 6, WORLD.w - r - 6);
-    p.y = clamp(p.y, 178 + r, WORLD.h - r - 6);
+    p.y = clamp(p.y, CURMAP.minY + r, WORLD.h - r - 6);
     for (let oi = 0; oi < OBSTACLES.length; oi++) {
       if (G.destroyedObstacles.has(oi)) continue;
       const o = OBSTACLES[oi];
@@ -1028,7 +1307,7 @@ function collideCircle(p, r) {
   }
 }
 function pointBlocked(x, y, r) {
-  if (x < r + 6 || x > WORLD.w - r - 6 || y < 178 + r || y > WORLD.h - r - 6) return true;
+  if (x < r + 6 || x > WORLD.w - r - 6 || y < CURMAP.minY + r || y > WORLD.h - r - 6) return true;
   for (let oi = 0; oi < OBSTACLES.length; oi++) {
     if (G.destroyedObstacles.has(oi)) continue;
     const o = OBSTACLES[oi];
@@ -1056,7 +1335,7 @@ function clearSpawn(x, y, r) {
       if (!pointBlocked(nx, ny, r)) return { x: nx, y: ny };
     }
   }
-  return { x: clamp(x, 80, WORLD.w - 80), y: clamp(y, 380, WORLD.h - 80) };
+  return { x: clamp(x, 80, WORLD.w - 80), y: clamp(y, CURMAP.coverMinY, WORLD.h - 80) };
 }
 function shellBlocked(x, y) {
   if (x < 0 || y < 0 || x > WORLD.w || y > WORLD.h) return true;
@@ -1127,7 +1406,7 @@ function coverAt(x, y) {
       if (G.destroyedObstacles.has(oi)) continue;
       const o = OBSTACLES[oi];
       if (!COVER_KINDS.has(o.kind)) continue;
-      const pit = o.kind === "crater" || o.kind === "trench";
+      const pit = o.kind === "crater" || o.kind === "trench" || o.kind === "dune";
       if ((pass === 0) !== pit) continue;
       const pad = pit ? 8 : 48;
       if (x >= o.x - pad && x <= o.x + o.w + pad && y >= o.y - pad && y <= o.y + o.h + pad) return o.kind;
@@ -1147,12 +1426,12 @@ function updateHidden(ent, speed, now) {
     now - (ent.lastFiredAt || 0) > 2500 && coverAt(ent.x, ent.y));
   return ent.hidden;
 }
-const COVER_SPOTS = (() => {
+function computeCoverSpots(map) {
   const spots = [];
-  for (const o of OBSTACLES) {
+  for (const o of map.obstacles) {
     if (!COVER_KINDS.has(o.kind)) continue;
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-    if (o.kind === "crater" || o.kind === "trench") spots.push({ x: cx, y: cy });
+    if (o.kind === "crater" || o.kind === "trench" || o.kind === "dune") spots.push({ x: cx, y: cy });
     else if (o.kind === "hedge" && o.w < 60 && o.h > 60) continue; /* pocket arms */
     else {
       /* sit beside the cover on whichever side has the most clearance */
@@ -1163,22 +1442,22 @@ const COVER_SPOTS = (() => {
       let best = cands[0], bestScore = -1;
       for (const c of cands) {
         let score = 999;
-        for (const q of OBSTACLES) {
+        for (const q of map.obstacles) {
           if (!SOLID_KINDS.has(q.kind)) continue;
           const dx = Math.max(q.x - c.x, 0, c.x - (q.x + q.w));
           const dy = Math.max(q.y - c.y, 0, c.y - (q.y + q.h));
           score = Math.min(score, Math.hypot(dx, dy));
         }
-        if (c.x < 70 || c.x > WORLD.w - 70 || c.y < 380 || c.y > WORLD.h - 70) score = -1;
+        if (c.x < 70 || c.x > WORLD.w - 70 || c.y < map.coverMinY || c.y > WORLD.h - 70) score = -1;
         if (score > bestScore) { bestScore = score; best = c; }
       }
       spots.push(best);
     }
   }
   /* pocket interiors */
-  spots.push({ x: 225, y: 786 }, { x: 2055, y: 611 }, { x: 495, y: 1300 }, { x: 2215, y: 1340 });
+  for (const p of map.pocketSpots) spots.push({ x: p[0], y: p[1] });
   return spots;
-})();
+}
 function nearestCoverSpot(x, y, maxD) {
   let best = null, bestD = maxD || 760;
   for (const sp of COVER_SPOTS) {
@@ -1487,6 +1766,7 @@ function padVerdict(d) {
    ================================================================ */
 const settings = {
   mode: "classic", difficulty: "normal", tankId: "sherman", team: "blue",
+  mapId: MAPS[store.get("tank-map")] ? store.get("tank-map") : "normandy",
   callsign: store.get("tank-callsign") || "",
   viewAngle: clamp(parseInt(store.get("tank-cam-angle") || "40", 10) || 40, 30, 60),
   aimAssist: store.get("tank-aim-assist") !== "off",
@@ -1517,6 +1797,7 @@ function qualityTick(dtMs) {
   else if (Q.fastMs > 9000 && Q.level < 2) { Q.level++; Q.fastMs = 0; resizeCanvas(); }
 }
 function saveSettings() {
+  store.set("tank-map", settings.mapId);
   store.set("tank-callsign", settings.callsign);
   store.set("tank-cam-angle", String(settings.viewAngle));
   store.set("tank-aim-assist", settings.aimAssist ? "on" : "off");
@@ -1675,13 +1956,89 @@ function statBar(label, frac, display) {
   return '<div class="stat"><span>' + label + '</span><span class="bar"><i style="width:' +
     Math.round(clamp(frac, 0, 1) * 100) + '%"></i></span><span>' + display + "</span></div>";
 }
+/* minimap-style preview drawn from the same map data the battle uses */
+function drawMapPreview(canvas, map) {
+  const g = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const sx = W / WORLD.w, sy = H / WORLD.h;
+  const desert = map.id === "desert";
+  g.fillStyle = desert ? "#dcb87e" : "#55653a"; g.fillRect(0, 0, W, H);
+  if (desert) {
+    g.fillStyle = "#c2a071"; g.fillRect(650 * sx, 0, 1100 * sx, 620 * sy);
+    g.fillStyle = "#3d7d8c";
+    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+      g.beginPath(); g.ellipse(pond[0] * sx, pond[1] * sy, pond[2] * sx, pond[3] * sy, 0, 0, Math.PI * 2); g.fill();
+    }
+  } else {
+    g.fillStyle = "#35637e"; g.fillRect(0, 0, W, 188 * sy);
+    g.fillStyle = "#c9b184"; g.fillRect(0, 188 * sy, W, 150 * sy);
+  }
+  g.strokeStyle = desert ? "rgba(150,112,70,0.85)" : "rgba(220,205,160,0.7)";
+  g.lineWidth = 2.2; g.lineCap = "round";
+  for (const road of map.roads) {
+    g.beginPath();
+    road.pts.forEach((pt, i) => (i === 0 ? g.moveTo(pt[0] * sx, pt[1] * sy) : g.lineTo(pt[0] * sx, pt[1] * sy)));
+    g.stroke();
+  }
+  for (const o of map.obstacles) {
+    g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#e8dcc0"
+      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "dune" ? "rgba(242,216,164,0.8)"
+      : o.kind === "rock" ? "#96754e"
+      : o.kind === "fueltank" ? "#c45a34"
+      : o.kind === "crater" || o.kind === "trench" ? "rgba(90,70,48,0.85)"
+      : o.kind === "wreck" ? "#3a3a36"
+      : o.kind === "warehouse" ? "#a89a84"
+      : o.kind === "tower" ? "#8a6a44"
+      : o.kind === "bunker" ? "#9c9c92" : "rgba(120,104,76,0.9)";
+    g.fillRect(o.x * sx, o.y * sy, Math.max(1.6, o.w * sx), Math.max(1.6, o.h * sy));
+  }
+  g.fillStyle = desert ? "rgba(62,110,52,0.95)" : "rgba(44,58,32,0.9)";
+  for (const t of map.trees) { g.beginPath(); g.arc(t.x * sx, t.y * sy, 1.9, 0, Math.PI * 2); g.fill(); }
+  for (const z of map.zones) {
+    g.strokeStyle = "rgba(255,250,230,0.95)"; g.lineWidth = 1.6;
+    g.beginPath(); g.arc(z.x * sx, z.y * sy, z.r * sx, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "#fff"; g.font = "800 11px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText(z.id, z.x * sx, z.y * sy + 4);
+  }
+  if (desert) {
+    g.fillStyle = "rgba(90,64,38,0.95)"; g.font = "800 8px system-ui, sans-serif"; g.textAlign = "center";
+    for (const zl of map.zoneLabels) g.fillText(zl.id + " " + zl.name.toUpperCase(), zl.x * sx, zl.y * sy);
+  }
+  for (const team of ["blue", "red"]) {
+    g.fillStyle = TEAM_COLORS[team];
+    for (const sp of map.spawns[team]) {
+      g.beginPath(); g.arc(sp[0] * sx, sp[1] * sy, 3.4, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 1; g.stroke();
+    }
+  }
+}
+function mapCardsHtml(selectedId, attr, disabled) {
+  return Object.values(MAPS).map((m) =>
+    '<button type="button" class="mapcard" ' + attr + '="' + m.id + '" aria-pressed="' +
+    (selectedId === m.id) + '"' + (disabled ? " disabled" : "") + '>' +
+    '<canvas width="360" height="240" data-mappreview="' + m.id + '"></canvas>' +
+    '<div class="mapname">' + m.icon + " " + m.name + '</div>' +
+    '<div class="maptag">' + m.tagline + "</div></button>").join("");
+}
+function paintMapPreviews(scope) {
+  (scope || document).querySelectorAll("[data-mappreview]").forEach((c) => {
+    if (c.dataset.painted === c.dataset.mappreview) return;
+    c.dataset.painted = c.dataset.mappreview;
+    drawMapPreview(c, mapById(c.dataset.mappreview));
+  });
+}
 function renderLobby() {
   $("modeGrid").innerHTML = MODES.map((m) =>
     '<button type="button" class="mode" data-mode="' + m.id + '" aria-pressed="' + (settings.mode === m.id) + '">' +
     '<span class="micon">' + ({classic:"🎯",lts:"⭕",domination:"🚩",heist:"💰",survival:"🌊",boss:"☠",convoy:"🚚",base:"🏰"}[m.id] || "⚔") + '</span>' +
     '<div class="mname">' + m.name + '</div><div class="mtag">' + m.tagline + "</div></button>").join("");
+  $("mapGrid").innerHTML = mapCardsHtml(settings.mapId, "data-map", false);
+  paintMapPreviews($("mapGrid"));
   const m = modeById(settings.mode);
-  $("modeObjective").innerHTML = "<strong>" + m.name + ".</strong> " + m.objective + " <strong>" + m.victory + "</strong>";
+  const selMap = mapById(settings.mapId);
+  $("modeObjective").innerHTML = "<strong>" + selMap.icon + " " + selMap.name + ".</strong> " + selMap.desc +
+    "<br><strong>" + m.name + ".</strong> " + m.objective + " <strong>" + m.victory + "</strong>";
   document.querySelectorAll("#diffSeg button").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.diff === settings.difficulty)));
   document.querySelectorAll("#teamSeg button").forEach((b) =>
@@ -2381,8 +2738,11 @@ function audioTick(now, dt) {
   eng.osc2.frequency.setTargetAtTime(20 + rpm * 31, t, 0.09);
   eng.filter.frequency.setTargetAtTime(260 + rpm * 620, t, 0.12);
   eng.gain.gain.setTargetAtTime(dead ? 0 : 0.045 + speedRatio * 0.085, t, 0.12);
-  eng.clatter.g.gain.setTargetAtTime(dead ? 0 : clamp(speedRatio * 0.05 + hullRate * 0.028, 0, 0.085), t, 0.1);
-  eng.clatter.f.frequency.setTargetAtTime(700 + speedRatio * 700 + hullRate * 900, t, 0.1);
+  const onSand = CURMAP.id === "desert" && terrainFactor(p.x, p.y) < 1;
+  eng.clatter.g.gain.setTargetAtTime(dead ? 0
+    : clamp(speedRatio * 0.05 + hullRate * 0.028, 0, 0.085) * (onSand ? 0.45 : 1), t, 0.1);
+  eng.clatter.f.frequency.setTargetAtTime(
+    (700 + speedRatio * 700 + hullRate * 900) * (onSand ? 0.55 : 1), t, 0.1);
   eng.turret.g.gain.setTargetAtTime(dead ? 0 : clamp(turretRate * 0.045, 0, 0.055), t, 0.06);
   eng.turret.f.frequency.setTargetAtTime(360 + turretRate * 260, t, 0.06);
   /* reload-ready click */
@@ -2390,13 +2750,16 @@ function audioTick(now, dt) {
   AU.prevReload = p.reload;
   /* ambience by weather */
   const w = G.weather;
-  amb.wind.g.gain.setTargetAtTime(w === "dust" ? 0.075 : w === "rain" ? 0.03 : w === "fog" ? 0.012 : 0.02, t, 0.5);
-  amb.wind.f.frequency.setTargetAtTime(w === "fog" ? 240 : w === "dust" ? 700 : 430, t, 0.5);
+  const desertWind = CURMAP.id === "desert" ? 0.014 : 0;
+  amb.wind.g.gain.setTargetAtTime(
+    (w === "sandstorm" ? 0.13 : w === "dust" ? 0.075 : w === "rain" ? 0.03 : w === "fog" ? 0.012 : 0.02) + desertWind, t, 0.5);
+  amb.wind.f.frequency.setTargetAtTime(
+    w === "sandstorm" ? 950 : w === "fog" ? 240 : w === "dust" ? 700 : CURMAP.id === "desert" ? 520 : 430, t, 0.5);
   amb.rain.g.gain.setTargetAtTime(w === "rain" ? 0.045 : 0, t, 0.5);
   const bossAlive = G.mode === "boss" && G.bots.some((b) => b.boss && b.hp > 0);
   amb.droneGain.gain.setTargetAtTime(bossAlive ? 0.05 : 0, t, 0.6);
   /* scheduled ambience: birds (clear), distant artillery, fire crackle */
-  if (w === "clear" && now > AU.nextBird) {
+  if (w === "clear" && CURMAP.id !== "desert" && now > AU.nextBird) {
     AU.nextBird = now + 5000 + Math.random() * 9000;
     const pan = Math.random() * 1.6 - 0.8, base = 2400 + Math.random() * 1400;
     for (let i = 0; i < 3; i++) auTone({ own: true, pan, ambient: true, delay: i * 0.16,
@@ -2497,11 +2860,11 @@ function endMatch(win, title, text) {
 
 /* ---------- match setup ---------- */
 const spawnPoint = (t, slot) => {
-  const raw = t === "blue"
-    ? { x: 340 + slot * 100, y: 520 + (slot % 2) * 85 }
-    : { x: 2060 - slot * 100, y: 1010 + (slot % 2) * 95 };
-  return clearSpawn(raw.x, raw.y, 34);
+  const list = CURMAP.spawns[t] || CURMAP.spawns.blue;
+  const raw = list[((slot % list.length) + list.length) % list.length];
+  return clearSpawn(raw[0], raw[1], 34);
 };
+const spawnHull = (t) => CURMAP.hull[t] != null ? CURMAP.hull[t] : (t === "blue" ? 0.6 : Math.PI + 0.6);
 let botSeq = 0;
 function mkBot(t, i, at, opts) {
   opts = opts || {};
@@ -2512,7 +2875,7 @@ function mkBot(t, i, at, opts) {
   const bot = {
     id: t + "-bot-" + (botSeq++), name: opts.name || BOT_NAMES[t][i % BOT_NAMES[t].length],
     team: t, def, x: sp.x, y: sp.y,
-    hull: t === "blue" ? 0.6 : Math.PI + 0.6, turret: t === "blue" ? 0.6 : Math.PI + 0.6,
+    hull: spawnHull(t), turret: spawnHull(t),
     hp: maxHp, maxHp, reload: 2.4 + i * 0.5, respawnIn: 0,
     protectUntil: performance.now() + 2500,
     seed: Math.random() * 10, strafe: i % 2 ? 1 : -1,
@@ -2529,7 +2892,7 @@ function makeBots() {
   G.bots = [];
   const team = G.team, enemy = G.enemy;
   if (G.mode === "lts") {
-    const spots = [[350,500],[2050,500],[350,1350],[2050,1350],[1200,420],[700,1250],[1750,700]];
+    const spots = CURMAP.ltsSpots;
     const names = ["Lt. Weber","Sgt. Braun","Cpl. Vogel","Maj. Hartmann","Cpt. Richter","Sgt. Kruger","Lt. Fischer"];
     spots.forEach((sp, i) => G.bots.push(mkBot(enemy, i, { x: sp[0], y: sp[1] }, { name: names[i] })));
     return;
@@ -2540,7 +2903,7 @@ function makeBots() {
       name: "Landkreuzer 'Maus Prime'", hullL: 150, hullW: 88, turretR: 38, barrel: 96,
       speed: 52, turn: 0.55, turretSpeed: 0.85, damage: 120, armor: 9,
     });
-    G.bots.push(mkBot(enemy, 0, { x: 1750, y: 820 }, {
+    G.bots.push(mkBot(enemy, 0, { x: CURMAP.bossSpawn[0], y: CURMAP.bossSpawn[1] }, {
       def: bossDef, name: "☠ MAUS PRIME", boss: true, elite: true, scale: 2.25,
       maxHp: Math.round(5200 * G.DIFF.hp), personality: "aggressive", summonAt: [0.66, 0.33],
     }));
@@ -2551,14 +2914,12 @@ function makeBots() {
   for (let i = 0; i < enemyCount; i++) G.bots.push(mkBot(enemy, i));
   for (let i = 0; i < 2; i++) G.bots.push(mkBot(team, i, spawnPoint(team, i === 0 ? 0 : 2)));
 }
-const KIT_SPOTS = [[700,470],[1195,825],[1850,1180],[520,1080],[1500,640],[900,1250],[1750,450],[380,820]];
 function initMatch() {
   const now = performance.now();
   G.destroyedObstacles = new Set(); G.destroyedTrees = new Set();
   G.obstacleHp = OBSTACLES.map((o) => OBSTACLE_HP[o.kind]);
   G.treeHp = TREES.map(() => TREE_HP);
-  G.barrels = [[640,640],[905,760],[1500,640],[1750,900],[520,1080],[1100,1120],[2050,760],[380,820],[1350,420],[820,420],[1900,1300],[650,1400]]
-    .map((p) => ({ x: p[0], y: p[1], hp: 30, dead: false }));
+  G.barrels = CURMAP.barrels.map((p) => ({ x: p[0], y: p[1], hp: 30, dead: false }));
   G.mines = []; G.smokes = []; G.artillery = []; G.supplyDrops = [];
   G.shells = []; G.particles = []; G.floatTexts = []; G.trackMarks = [];
   G.scorch = []; G.flashes = []; G.shockwaves = []; G.hitDirUntil = 0; G.dmgFlashUntil = 0;
@@ -2566,19 +2927,17 @@ function initMatch() {
   G.domScore = { red:0, blue:0 }; G.heistScore = { red:0, blue:0 }; G.score = { red:0, blue:0 };
   G.playerCarrying = false;
   G.zoneState = ZONES.map(() => ({ progress: 0, owner: null, tick: 0 }));
-  G.crates = G.mode === "heist" ? [
-    { x:1980, y:980, home:G.enemy, state:"home", carrier:"" },
-    { x:2100, y:1150, home:G.enemy, state:"home", carrier:"" },
-    { x:1880, y:1250, home:G.enemy, state:"home", carrier:"" },
-    { x:420, y:620, home:G.team, state:"home", carrier:"" },
-    { x:300, y:450, home:G.team, state:"home", carrier:"" },
-    { x:520, y:380, home:G.team, state:"home", carrier:"" },
-  ] : [];
-  G.shrink = { cx:1200, cy:820, r:1500, targetR:1500, nextAt: now + 35000 };
+  G.crates = G.mode === "heist"
+    ? CURMAP.crates[G.enemy].map((p) => ({ x:p[0], y:p[1], home:G.enemy, state:"home", carrier:"" }))
+        .concat(CURMAP.crates[G.team].map((p) => ({ x:p[0], y:p[1], home:G.team, state:"home", carrier:"" })))
+    : [];
+  G.shrink = { cx:CURMAP.shrinkCenter[0], cy:CURMAP.shrinkCenter[1], r:1500, targetR:1500, nextAt: now + 35000 };
   G.wave = 0; G.waveQueue = 0; G.waveBreakUntil = now + 2500; G.survivalKills = 0;
   G.bossLives = 3; G.convoyRoute = 0; G.ambushAt = now + 20000;
   G.trucks = G.mode === "convoy" ? [0,1,2].map((i) => ({
-    x: 580 - i * 8, y: 300 + i * 95, hp: 950, maxHp: 950, wp: 1, done: false, angle: Math.PI / 2,
+    x: CURMAP.truckStart.x + i * CURMAP.truckStart.stepX,
+    y: CURMAP.truckStart.y + i * CURMAP.truckStart.stepY,
+    hp: 950, maxHp: 950, wp: 1, done: false, angle: CURMAP.truckStart.angle,
   })) : [];
   if (G.mode === "base") {
     const baseFor = (t, cx, cy) => [
@@ -2589,14 +2948,10 @@ function initMatch() {
       { id:t+"-b2", kind:"bunker", team:t, x:cx+(t==="blue"?190:-260), y:cy+110, w:70, h:50, hp:900, maxHp:900, reload:2, label:"Bunker" },
       { id:t+"-f1", kind:"fence", team:t, x:cx+(t==="blue"?150:-230), y:cy-60, w:16, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
     ];
-    G.structures = baseFor("blue", 430, 560).concat(baseFor("red", 1970, 1040));
+    G.structures = baseFor("blue", CURMAP.baseCenters.blue[0], CURMAP.baseCenters.blue[1])
+      .concat(baseFor("red", CURMAP.baseCenters.red[0], CURMAP.baseCenters.red[1]));
   } else {
-    G.structures = [
-      { id:"f-a", kind:"fence", team:"blue", x:760, y:880, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"f-b", kind:"fence", team:"red", x:1520, y:740, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"f-c", kind:"fence", team:"blue", x:1020, y:1230, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"radar-mid", kind:"radar", team:"red", x:1230, y:560, w:54, h:54, hp:600, maxHp:600, reload:0, label:"Radar post" },
-    ];
+    G.structures = CURMAP.ambientStructures.map((st) => Object.assign({}, st));
   }
   G.kits = KIT_SPOTS.slice(0, 3).map((p, i) => ({ id: i, x: p[0], y: p[1] }));
   G.weather = "clear"; G.weatherUntil = now + 65000;
@@ -2604,7 +2959,7 @@ function initMatch() {
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0; G.xpEarned = 0; G.deaths = 0;
   G.squadCmd = "attack"; G.lockId = null; G.lockTarget = null; G.aimDist = 430;
   const sp = spawnPoint(G.team, 1);
-  const hull = G.team === "blue" ? 0.6 : Math.PI + 0.6;
+  const hull = spawnHull(G.team);
   G.player = {
     x: sp.x, y: sp.y, hull, turret: hull, hp: G.tank.hp, maxHp: G.tank.hp,
     reload: 0, dead: false, respawnIn: 0, speed: 0, shake: 0, kills: 0,
@@ -2617,7 +2972,7 @@ function respawnPlayer() {
   const sp = spawnPoint(G.team, Math.floor(Math.random() * 3));
   const p = G.player;
   p.x = sp.x; p.y = sp.y;
-  p.hull = G.team === "blue" ? 0.6 : Math.PI + 0.6;
+  p.hull = spawnHull(G.team);
   p.turret = p.hull; p.hp = p.maxHp; p.dead = false; p.speed = 0; p.reload = 0;
   p.protectUntil = performance.now() + 3000;
   G.chaseAngle = p.hull;
@@ -2627,6 +2982,7 @@ function startBattle() {
   if (MP.active) mpLeaveRoom();
   settings.callsign = $("callsign").value.trim() || "Commander";
   saveSettings();
+  setMap(settings.mapId);
   G.mode = settings.mode; G.difficulty = settings.difficulty;
   G.team = settings.team; G.enemy = settings.team === "blue" ? "red" : "blue";
   G.tank = tankById(settings.tankId); G.callsign = settings.callsign;
@@ -2647,7 +3003,7 @@ function startBattle() {
   sfx.beep(false);
   setTimeout(() => sfx.beep(false), 260);
   setTimeout(() => { sfx.beep(true); sfx.horn(); }, 520);
-  say(modeById(G.mode).name + " (" + G.difficulty + ", vs AI) — " + modeById(G.mode).victory);
+  say(CURMAP.icon + " " + CURMAP.name + " · " + modeById(G.mode).name + " (" + G.difficulty + ", vs AI) — " + modeById(G.mode).victory);
   if (!activePad) say("Tip: click the battlefield, then press A on your controller to connect it.");
   else say("🎮 Controller connected: " + activePad.id.slice(0, 40));
   menuNav.idx = -1;
@@ -2817,7 +3173,7 @@ function tryDeployMine() {
   say("Landmine deployed (" + G.mineCount + " left). Enemy tanks will trigger it; yours won't.");
 }
 function dropKit(x, y) {
-  G.kits.push({ id: Date.now() + Math.random(), x: clamp(x, 60, WORLD.w - 60), y: clamp(y, 360, WORLD.h - 60) });
+  G.kits.push({ id: Date.now() + Math.random(), x: clamp(x, 60, WORLD.w - 60), y: clamp(y, CURMAP.kitMinY, WORLD.h - 60) });
   if (G.kits.length > 9) G.kits.splice(0, G.kits.length - 9);
 }
 function hurtPlayer(rawDmg, attackerTeam, crit, fromX, fromY) {
@@ -2892,7 +3248,9 @@ function damageBot(bot, dmg, byPlayer, attackerTeam) {
   }
   if (bot.boss) {
     gainXp(300); unlock("boss-slayer");
-    endMatch(true, "Boss destroyed!", "Maus Prime is a burning wreck. The bocage is yours, Commander.");
+    endMatch(true, "Boss destroyed!", CURMAP.id === "desert"
+      ? "Maus Prime is a burning wreck in the sand. The desert is yours, Commander."
+      : "Maus Prime is a burning wreck. The bocage is yours, Commander.");
   }
   return true;
 }
@@ -2909,19 +3267,27 @@ function checkBossPhase(bot) {
     }
   }
 }
-function damageObstacle(oi, dmg, byPlayer) {
+function damageObstacle(oi, dmg, byPlayer, opts) {
   if (G.destroyedObstacles.has(oi)) return;
-  if (!SOLID_KINDS.has(OBSTACLES[oi].kind)) return; /* craters/trenches can't be destroyed */
+  if (!SOLID_KINDS.has(OBSTACLES[oi].kind)) return; /* craters/trenches/dunes can't be destroyed */
   G.obstacleHp[oi] -= dmg;
   if (G.obstacleHp[oi] <= 0) {
     G.destroyedObstacles.add(oi);
     const o = OBSTACLES[oi];
-    explode(o.x + o.w / 2, o.y + o.h / 2, true);
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    explode(cx, cy, true);
     if (byPlayer) {
       G.matchDestroyed++;
       say("🏚 " + o.kind[0].toUpperCase() + o.kind.slice(1) + " destroyed!");
       if (G.matchDestroyed >= 5) unlock("demolition");
       gainXp(8);
+    }
+    if (o.kind === "fueltank") {
+      /* refinery fuel tanks chain-explode into neighbours, barrels and tanks */
+      say("🔥 Fuel tank detonated!");
+      explode(cx, cy, true, { kind: "barrel" });
+      if (MP.active) mpAreaDamage(cx, cy, 175, 260, opts && opts.attackerId, false);
+      else areaDamage(cx, cy, 175, 260, byPlayer, (opts && opts.team) || G.team);
     }
   }
 }
@@ -2983,7 +3349,7 @@ function areaDamage(x, y, radius, dmg, byPlayer, team) {
   for (let oi = 0; oi < OBSTACLES.length; oi++) {
     const o = OBSTACLES[oi];
     if (!G.destroyedObstacles.has(oi) && dist2(o.x + o.w / 2, o.y + o.h / 2, x, y) < radius + Math.max(o.w, o.h) / 2) {
-      damageObstacle(oi, dmg * 0.7, byPlayer);
+      damageObstacle(oi, dmg * 0.7, byPlayer, { team });
     }
   }
   for (const b of G.barrels) {
@@ -3005,7 +3371,7 @@ function findAssist(refAngle, cone, now) {
   if (!settings.aimAssist) return null;
   const p = G.player;
   let best = null, bestScore = Infinity;
-  const assistRange = G.weather === "fog" ? 560 : G.weather === "rain" ? 760 : G.weather === "dust" ? 700 : 900;
+  const assistRange = G.weather === "sandstorm" ? 470 : G.weather === "fog" ? 560 : G.weather === "rain" ? 760 : G.weather === "dust" ? 700 : 900;
   for (const b of G.bots) {
     if (b.hp <= 0) continue;
     if (mpAllyView(b)) continue;
@@ -3043,7 +3409,8 @@ function updatePlayer(dt, now, inp) {
   const padAimX = inp ? inp.aimX : 0, padAimY = inp ? inp.aimY : 0;
   const padFire = inp ? inp.fire : false, padBoost = inp ? inp.boost : false;
   const boost = (keys.has("ShiftLeft") || keys.has("ShiftRight") || padBoost ? 1.35 : 1)
-    * engineMult() * (G.playerCarrying ? 0.82 : 1) * (G.weather === "rain" ? 0.94 : 1);
+    * engineMult() * (G.playerCarrying ? 0.82 : 1) * (G.weather === "rain" ? 0.94 : 1)
+    * terrainFactor(p.x, p.y);
   if (joy.active && Math.hypot(joy.x, joy.y) > 0.12) {
     const want = G.chaseAngle + Math.atan2(joy.x, -joy.y);
     p.hull = angleLerp(p.hull, want, dt * tank.turn * 2.2);
@@ -3178,18 +3545,14 @@ function updatePlayer(dt, now, inp) {
   updateHidden(p, Math.abs(p.speed), now);
 }
 /* ---------- AI ---------- */
-const extractFor = (t) => (t === "blue" ? { x: 430, y: 520 } : { x: 1970, y: 1080 });
-const CONVOY_ROUTES = [
-  [[580,300],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180]],
-  [[580,300],[580,470],[700,900],[760,1280],[1300,1330],[1850,1180]],
-];
+const extractFor = (t) => CURMAP.extract[t] || CURMAP.extract.blue;
 function hostileTo(bot, otherTeam, otherId) {
   if (G.mode === "lts") return otherId !== bot.id;
   return otherTeam !== bot.team;
 }
 function updateBots(dt, now) {
   const p = G.player;
-  const detectRange = G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
+  const detectRange = G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
   for (const bot of G.bots) {
     if (bot.hp <= 0) {
       const noRespawn = G.mode === "lts" || bot.boss ||
@@ -3204,7 +3567,7 @@ function updateBots(dt, now) {
         const sp = clearSpawn(spRaw.x, spRaw.y, 34);
         bot.x = sp.x; bot.y = sp.y; bot.hp = bot.maxHp; bot.reload = 2;
         bot.protectUntil = now + 2500;
-        bot.hull = bot.team === "blue" ? 0.6 : Math.PI + 0.6;
+        bot.hull = spawnHull(bot.team);
         bot.turret = bot.hull;
       }
       continue;
@@ -3358,12 +3721,13 @@ function updateBots(dt, now) {
       bot.stuckT = (bot.stuckT || 0) + dt;
       if (bot.stuckT > 1.6) { bot.strafe *= -1; bot.stuckT = 0; }
     } else bot.stuckT = 0;
-    if (bot.y < 335 && !bot.boss) want = Math.PI / 2;
+    if (bot.y < CURMAP.guardY && !bot.boss) want = Math.PI / 2;
     const turnStep = bot.def.turn * dt * (bot.boss && bot.phase === 3 ? 1.35 : 1);
     bot.hull += clamp(angleDiff(bot.hull, want), -turnStep, turnStep);
     const align = Math.max(0.15, Math.cos(angleDiff(bot.hull, want)));
     const speedMult = (bot.personality === "recon" ? 1.18 : 1) * (bot.carrying ? 0.82 : 1)
-      * (G.weather === "rain" ? 0.94 : 1) * (bot.boss && bot.phase === 3 ? 1.3 : 1);
+      * (G.weather === "rain" ? 0.94 : 1) * terrainFactor(bot.x, bot.y)
+      * (bot.boss && bot.phase === 3 ? 1.3 : 1);
     const atGoal = dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) < 46;
     const sp = atGoal ? 0 : bot.def.speed * 0.82 * speedMult * align;
     const prevX = bot.x, prevY = bot.y;
@@ -3561,7 +3925,7 @@ function updateShells(dt) {
         if (sh.x >= o.x && sh.x <= o.x + o.w && sh.y >= o.y && sh.y <= o.y + o.h) {
           if (sh.ammo !== "smoke") {
             const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "ap" ? 0.6 : 0;
-            damageObstacle(oi, sh.damage * mult * (o.kind === "hedge" || o.kind === "haystack" ? 0.9 : 1), sh.owner === "player");
+            damageObstacle(oi, sh.damage * mult * (o.kind === "hedge" || o.kind === "haystack" ? 0.9 : 1), sh.owner === "player", { team: sh.team });
           }
           shellImpact(sh, sh.x, sh.y, o.kind === "hedge" || o.kind === "haystack" ? "wood" : "concrete"); dead = true; hitObstacle = true; break;
         }
@@ -3674,7 +4038,8 @@ function scoreLine() {
     case "survival": return "Wave " + Math.max(1, G.wave) + " · " + G.survivalKills + " knockouts · best wave " + (profile.bestWave || "—");
     case "boss": return "Your lives: " + G.bossLives + " · flank for the rear weak point";
     case "convoy": return "Trucks alive: " + G.trucks.filter((t) => t.hp > 0).length + "/3 · route: " +
-      (G.convoyRoute === 0 ? "village" : "southern") + " (T)";
+      (CURMAP.id === "desert" ? (G.convoyRoute === 0 ? "village road" : "oasis road")
+        : (G.convoyRoute === 0 ? "village" : "southern")) + " (T)";
     case "base": {
       const ec = G.structures.find((x) => x.kind === "command" && x.team === G.enemy);
       const oc = G.structures.find((x) => x.kind === "command" && x.team === G.team);
@@ -3696,7 +4061,7 @@ function objectiveLine() {
     case "survival": return G.waveQueue > 0 || G.bots.some((b) => b.team === G.enemy && b.hp > 0)
       ? "Wave " + Math.max(1, G.wave) + " — destroy every enemy tank" : "Wave cleared — supplies incoming, next wave soon";
     case "boss": return "Destroy Maus Prime — rear engine is the weak point";
-    case "convoy": return "Escort the trucks to the crossroads — repair with R / hold X, route with T";
+    case "convoy": return "Escort the trucks to " + CURMAP.convoyDestName + " — repair with R / hold X, route with T";
     case "base": return "Destroy the enemy command centre — defend yours (repair with R / hold X)";
     default: return "";
   }
@@ -3796,7 +4161,9 @@ function updateMode(dt, now) {
     const aliveBots = G.bots.filter((b) => b.hp > 0 && !b.eliminated).length;
     if (!p.dead && aliveBots === 0) {
       gainXp(150);
-      endMatch(true, "Last Tank Standing!", "You outlasted every rival in the bocage.");
+      endMatch(true, "Last Tank Standing!", CURMAP.id === "desert"
+        ? "You outlasted every rival in the desert."
+        : "You outlasted every rival in the bocage.");
     }
   }
   /* survival waves */
@@ -3805,7 +4172,7 @@ function updateMode(dt, now) {
     if (G.waveQueue > 0 && enemiesAlive < 4) {
       G.waveQueue--;
       const elite = G.wave >= 3 && Math.random() < 0.16 + G.wave * 0.02;
-      const spots = [[2050,500],[2050,1150],[1500,420],[1200,1350]];
+      const spots = CURMAP.survivalSpots;
       const sp = spots[Math.floor(Math.random() * spots.length)];
       G.bots.push(mkBot(G.enemy, G.wave + G.waveQueue, { x: sp[0], y: sp[1] }, { elite }));
     } else if (G.waveQueue === 0 && enemiesAlive === 0 && now > G.waveBreakUntil) {
@@ -3818,9 +4185,11 @@ function updateMode(dt, now) {
         dropKit(p.x + 120, p.y + 60);
         say("📦 Between-wave supplies: ammo topped up, repair kit dropped nearby.");
         if (G.wave % 4 === 0) {
-          G.weather = G.wave % 8 === 0 ? "fog" : "rain";
+          G.weather = CURMAP.id === "desert"
+            ? (G.wave % 8 === 0 ? "sandstorm" : "dust")
+            : (G.wave % 8 === 0 ? "fog" : "rain");
           G.weatherUntil = now + 55000;
-          say("🌦 The weather turns against you…");
+          say(CURMAP.id === "desert" ? "🏜 The desert turns against you…" : "🌦 The weather turns against you…");
         }
       }
       G.waveBreakUntil = now + 4000;
@@ -3838,7 +4207,7 @@ function updateMode(dt, now) {
         tr.wp++;
         if (tr.wp >= route.length) {
           tr.done = true; arrived++;
-          say("🚚 A supply truck reached the crossroads!");
+          say("🚚 A supply truck reached " + CURMAP.convoyDestName + "!");
           gainXp(50);
           continue;
         }
@@ -3851,7 +4220,7 @@ function updateMode(dt, now) {
       if (tr.hp <= 0) { explode(tr.x, tr.y, true); say("🔥 A supply truck was destroyed!"); }
     }
     if (arrived >= 1 && G.trucks.every((t) => t.done || t.hp <= 0)) {
-      endMatch(true, "Convoy delivered!", arrived + " of 3 trucks reached the crossroads.");
+      endMatch(true, "Convoy delivered!", arrived + " of 3 trucks reached " + CURMAP.convoyDestName + ".");
     } else if (G.trucks.every((t) => t.hp <= 0)) {
       endMatch(false, "Convoy lost", "All three supply trucks were destroyed.");
     } else if (arrived >= 1 && now > G.ambushAt + 90000) {
@@ -3864,22 +4233,18 @@ function updateMode(dt, now) {
         for (let i = 0; i < 2; i++) {
           G.bots.push(mkBot(G.enemy, i + 2, {
             x: clamp(lead.x + (i ? 520 : -520), 120, WORLD.w - 120),
-            y: clamp(lead.y + (i ? 320 : -320), 380, WORLD.h - 120),
+            y: clamp(lead.y + (i ? 320 : -320), CURMAP.ambushMinY, WORLD.h - 120),
           }, { name: "Ambush " + (i + 1) }));
         }
         showBanner("⚠ Ambush! Enemy tanks are converging on the convoy!");
       }
     }
   }
-  /* dynamic weather */
+  /* dynamic weather (per-map set; desert gets sandstorms) */
   if (now > G.weatherUntil) {
-    const options = ["clear","fog","rain","dust"].filter((w) => w !== G.weather);
-    G.weather = options[Math.floor(Math.random() * options.length)];
+    G.weather = rollWeather(G.weather);
     G.weatherUntil = now + 60000 + Math.random() * 40000;
-    showBanner(G.weather === "fog" ? "🌫 Fog rolling in — visibility and AI detection reduced. Watch the minimap!"
-      : G.weather === "rain" ? "🌧 Rain starting — slightly slower driving, shorter spotting range."
-      : G.weather === "dust" ? "🌪 Dust storm blowing in — grit in the air, shorter spotting range."
-      : "☀ Skies clearing over Normandy.");
+    showBanner(weatherBanner(G.weather));
   }
   /* battlefield events */
   if (now > G.eventAt) {
@@ -3889,18 +4254,21 @@ function updateMode(dt, now) {
       for (let i = 0; i < 5; i++) {
         G.artillery.push({
           x: clamp(p.x + (Math.random() - 0.5) * 900, 80, WORLD.w - 80),
-          y: clamp(p.y + (Math.random() - 0.5) * 700, 360, WORLD.h - 80),
+          y: clamp(p.y + (Math.random() - 0.5) * 700, CURMAP.artyMinY, WORLD.h - 80),
           at: now + 2600 + i * 650, r: 105,
         });
       }
       showBanner("💣 Artillery barrage incoming — red rings mark impact zones. Move!");
     } else if (roll < 0.62) {
-      const x = 300 + Math.random() * (WORLD.w - 600), y = 420 + Math.random() * (WORLD.h - 560);
+      const x = 300 + Math.random() * (WORLD.w - 600), y = CURMAP.supplyMinY + Math.random() * (WORLD.h - CURMAP.supplyMinY - 140);
       G.supplyDrops.push({ x, y });
       showBanner("📦 Emergency supply drop on the battlefield — drive over it for full ammo, mines and repairs (marked on minimap).");
     } else if (roll < 0.82 && G.mode !== "lts" && G.mode !== "boss") {
       G.radarOutUntil = now + 25000;
       showBanner("📡 Radar jammed for 25s — minimap spotting is down!");
+    } else if (CURMAP.id === "desert") {
+      G.weather = "sandstorm"; G.weatherUntil = now + 24000;
+      showBanner("🏜 A wall of sand rolls over the battlefield — SANDSTORM!");
     } else {
       G.weather = "fog"; G.weatherUntil = now + 22000;
       showBanner("🌫 A fog bank rolls off the Channel…");
@@ -4072,12 +4440,15 @@ function drawBattle(now) {
     }
     poly3(pts, fill);
   };
-  /* sky: late-afternoon Normandy light, sun in the west-northwest */
+  /* sky: late-afternoon light, sun in the west-northwest (hotter in the desert) */
   const SUN_AZ = -2.25;
+  const DESERT = CURMAP.id === "desert";
   const sky = g.createLinearGradient(0, 0, 0, Math.max(1, horizonY));
-  if (G.weather === "fog") { sky.addColorStop(0, "#aeb6b0"); sky.addColorStop(0.75, "#c9cec2"); sky.addColorStop(1, "#dde0d2"); }
+  if (G.weather === "sandstorm") { sky.addColorStop(0, "#8a6a42"); sky.addColorStop(0.6, "#b28a58"); sky.addColorStop(1, "#d9b47e"); }
+  else if (G.weather === "fog") { sky.addColorStop(0, "#aeb6b0"); sky.addColorStop(0.75, "#c9cec2"); sky.addColorStop(1, "#dde0d2"); }
   else if (G.weather === "rain") { sky.addColorStop(0, "#4e6376"); sky.addColorStop(0.65, "#7e94a4"); sky.addColorStop(1, "#aeb4a8"); }
   else if (G.weather === "dust") { sky.addColorStop(0, "#a8895e"); sky.addColorStop(0.65, "#c8ab7c"); sky.addColorStop(1, "#e0c69c"); }
+  else if (DESERT) { sky.addColorStop(0, "#4f8fc9"); sky.addColorStop(0.45, "#8fc0dc"); sky.addColorStop(0.8, "#e8dcb4"); sky.addColorStop(1, "#f6dfa8"); }
   else { sky.addColorStop(0, "#5f97c4"); sky.addColorStop(0.45, "#93bcd8"); sky.addColorStop(0.8, "#d9dfc4"); sky.addColorStop(1, "#f2ddae"); }
   g.fillStyle = sky;
   g.fillRect(0, 0, W, H);
@@ -4088,7 +4459,7 @@ function drawBattle(now) {
   if (G.weather !== "fog" && G.weather !== "rain") {
     const glowR = Math.max(W, H) * 0.62;
     const sunGrad = g.createRadialGradient(sunX, sunY, 6, sunX, sunY, glowR);
-    sunGrad.addColorStop(0, G.weather === "dust" ? "rgba(255,205,140,0.55)" : "rgba(255,238,190,0.8)");
+    sunGrad.addColorStop(0, G.weather === "dust" || G.weather === "sandstorm" ? "rgba(255,205,140,0.55)" : "rgba(255,238,190,0.8)");
     sunGrad.addColorStop(0.25, "rgba(255,224,165,0.32)");
     sunGrad.addColorStop(1, "rgba(255,224,165,0)");
     g.fillStyle = sunGrad;
@@ -4113,7 +4484,7 @@ function drawBattle(now) {
       const sc = layer === 0 ? 0.75 : 1.25;
       const shadeC = G.weather === "rain" ? "rgba(96,110,122,0.72)"
         : G.weather === "fog" ? "rgba(205,210,202,0.55)"
-        : G.weather === "dust" ? "rgba(196,168,128,0.6)" : "rgba(255,252,244,0.88)";
+        : G.weather === "dust" || G.weather === "sandstorm" ? "rgba(196,168,128,0.6)" : "rgba(255,252,244,0.88)";
       const under = G.weather === "clear" ? "rgba(196,205,214,0.55)" : shadeC;
       g.fillStyle = under;
       g.beginPath();
@@ -4145,9 +4516,34 @@ function drawBattle(now) {
       }
     }
   }
-  /* distant bocage ridge + church spire silhouette, then horizon haze */
+  /* distant ridge silhouette (bocage + spire, or desert mountains), then haze */
   if (horizonY > 30) {
     const par = -G.chaseAngle * 90;
+    if (DESERT) {
+      /* far dune ridge */
+      g.fillStyle = G.weather === "sandstorm" ? "rgba(168,132,88,0.85)" : "rgba(216,178,116,0.9)";
+      g.beginPath(); g.moveTo(0, horizonY + 2);
+      for (let x = 0; x <= W; x += 52) {
+        const hgt = 10 + 13 * (0.5 + 0.5 * Math.sin((x + par * 0.6) * 0.006 + 1.2));
+        g.lineTo(x, horizonY - hgt);
+      }
+      g.lineTo(W, horizonY + 2); g.closePath(); g.fill();
+      /* jagged rocky mountains */
+      g.fillStyle = G.weather === "sandstorm" ? "rgba(122,92,64,0.9)" : "rgba(128,96,72,0.92)";
+      g.beginPath(); g.moveTo(0, horizonY + 2);
+      for (let x = 0; x <= W; x += 38) {
+        const peak = 16 + 34 * Math.abs(Math.sin((x + par) * 0.0085)) + 12 * Math.sin((x + par) * 0.031);
+        g.lineTo(x, horizonY - Math.max(8, peak));
+      }
+      g.lineTo(W, horizonY + 2); g.closePath(); g.fill();
+      g.fillStyle = "rgba(96,70,52,0.55)";
+      g.beginPath(); g.moveTo(0, horizonY + 2);
+      for (let x = 0; x <= W; x += 38) {
+        const peak = 10 + 22 * Math.abs(Math.sin((x + par + 90) * 0.0085 + 0.7));
+        g.lineTo(x, horizonY - Math.max(5, peak));
+      }
+      g.lineTo(W, horizonY + 2); g.closePath(); g.fill();
+    } else {
     g.fillStyle = G.weather === "fog" ? "rgba(150,158,148,0.8)" : "rgba(84,98,66,0.85)";
     g.beginPath();
     g.moveTo(0, horizonY + 2);
@@ -4162,6 +4558,7 @@ function drawBattle(now) {
     g.beginPath();
     g.moveTo(spireX - 6, horizonY - 26); g.lineTo(spireX, horizonY - 58); g.lineTo(spireX + 6, horizonY - 26);
     g.closePath(); g.fill();
+    }
     const haze = g.createLinearGradient(0, horizonY - 56, 0, horizonY + 46);
     haze.addColorStop(0, "rgba(238,230,205,0)");
     haze.addColorStop(0.55, G.weather === "fog" ? "rgba(216,220,208,0.75)" : "rgba(242,226,188,0.42)");
@@ -4169,11 +4566,12 @@ function drawBattle(now) {
     g.fillStyle = haze;
     g.fillRect(0, horizonY - 56, W, 102);
   }
-  g.fillStyle = G.weather === "rain" ? "#55603a" : G.weather === "dust" ? "#7a7444" : "#66713f";
+  g.fillStyle = DESERT ? (G.weather === "sandstorm" ? "#b28a58" : "#d9b47e")
+    : G.weather === "rain" ? "#55603a" : G.weather === "dust" ? "#7a7444" : "#66713f";
   g.fillRect(0, Math.max(0, horizonY), W, H);
 
   const groundItems = [], items = [];
-  const viewDist = G.weather === "fog" ? 1250 : G.weather === "rain" ? 1850 : G.weather === "dust" ? 1550 : 2500;
+  const viewDist = G.weather === "sandstorm" ? 980 : G.weather === "fog" ? 1250 : G.weather === "rain" ? 1850 : G.weather === "dust" ? 1550 : 2500;
   const pushGround = (x, y, draw) => {
     const d = depthOf(x, y, 0);
     if (d > -160 && d < viewDist + 300) groundItems.push({ depth: d, draw });
@@ -4198,7 +4596,8 @@ function drawBattle(now) {
       items.push({ depth: d, draw });
     }
   };
-  /* ground: sea, beach, fields, roads */
+  /* ground: sea/beach/fields (Normandy) or sand/dunes/rock (desert), then roads */
+  if (!DESERT) {
   pushGround(1200, 90, () => {
     poly3([[0,0,0],[WORLD.w,0,0],[WORLD.w,188,0],[0,188,0]], "#35637e");
     poly3([[0,96,0.2],[WORLD.w,96,0.2],[WORLD.w,188,0.2],[0,188,0.2]], "#3f7794");
@@ -4249,17 +4648,61 @@ function drawBattle(now) {
       });
     }
   }
-  /* grass / dirt variation patches + tufts + field fences */
+  } else {
+    const sandColors = ["#dcb87e","#e3c189","#d4ae72","#e8c992","#d9b47e","#cfa96e","#e0ba80","#d6b078"];
+    for (let gy = 0; gy < WORLD.h; gy += 190) {
+      for (let gx = 0; gx < WORLD.w; gx += 260) {
+        const ci = Math.abs((gx * 7 + gy * 13) >> 4) % sandColors.length;
+        const rocky = gy < 620 && gx > 650 && gx < 1750;
+        const col = rocky ? ["#c2a071","#b89468","#c9a878"][ci % 3] : sandColors[ci];
+        pushGround(gx + 130, gy + 95, () => {
+          poly3([[gx,gy,0],[gx+260,gy,0],[gx+260,gy+190,0],[gx,gy+190,0]], col);
+          if (QL > 0) { /* wind ripples / dune crest curves */
+            for (let k = 0; k < 3; k++) {
+              const yy = gy + 34 + k * 58 + (ci % 3) * 9;
+              const pts = [];
+              for (let fx = gx + 8; fx <= gx + 252; fx += 42)
+                pts.push([fx, yy + Math.sin(fx * 0.012 + ci + k * 2) * 9, 0.35]);
+              for (let i = 0; i < pts.length - 1; i++)
+                line3(pts[i], pts[i + 1], rocky ? "rgba(120,92,60,0.4)" : "rgba(178,140,84,0.42)", 3.6);
+            }
+            if (rocky) for (let i = 0; i < 5; i++) {
+              const rx = gx + 30 + ((i * 67 + ci * 31) % 200), ry = gy + 26 + ((i * 43 + ci * 17) % 140);
+              circle3(rx, ry, 3, 7 + (i % 3) * 3, "rgba(130,100,70,0.65)");
+            }
+          }
+        });
+      }
+    }
+    /* oasis ponds (visual; palms cluster around them) */
+    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+      pushGround(pond[0], pond[1], () => {
+        groundEllipse(pond[0], pond[1], pond[2] + 16, pond[3] + 12, "rgba(196,158,102,0.85)");
+        groundEllipse(pond[0], pond[1], pond[2], pond[3], "#3d7d8c");
+        groundEllipse(pond[0] - pond[2] * 0.2, pond[1] - pond[3] * 0.2, pond[2] * 0.55, pond[3] * 0.5, "#4d94a4");
+        if (QL > 0) {
+          const shimmer = Math.sin(now / 900 + pond[0]) * 8;
+          line3([pond[0] - pond[2] * 0.5 + shimmer, pond[1], 0.6],
+                [pond[0] + pond[2] * 0.4 + shimmer, pond[1] + 3, 0.6], "rgba(220,244,248,0.55)", 2.6);
+        }
+      });
+    }
+  }
+  /* ground variation patches + tufts + fences / stone lines */
   for (const pt of GROUND_DECOR.patches) {
     if (dist2(pt.x, pt.y, p.x, p.y) > 1650) continue;
     if (QL === 0 && pt.kind > 0.45) continue;
     pushGround(pt.x, pt.y, () => groundEllipse(pt.x, pt.y, pt.r, pt.r * 0.55,
-      pt.kind < 0.55 ? "rgba(88,108,52,0.4)" : pt.kind < 0.82 ? "rgba(146,138,84,0.36)" : "rgba(104,86,58,0.42)", pt.a));
+      DESERT
+        ? (pt.kind < 0.55 ? "rgba(232,201,146,0.45)" : pt.kind < 0.82 ? "rgba(198,158,102,0.42)" : "rgba(160,124,80,0.4)")
+        : (pt.kind < 0.55 ? "rgba(88,108,52,0.4)" : pt.kind < 0.82 ? "rgba(146,138,84,0.36)" : "rgba(104,86,58,0.42)"), pt.a));
   }
   if (QL === 2) for (const tf of GROUND_DECOR.tufts) {
     if (dist2(tf.x, tf.y, p.x, p.y) > 780) continue;
     pushGround(tf.x, tf.y, () => {
-      const c = tf.k < 0.12 ? "#e8e2c8" : tf.k < 0.2 ? "#d8b84a" : "#546e36";
+      const c = DESERT
+        ? (tf.k < 0.3 ? "#b8a05e" : tf.k < 0.55 ? "#8a7a44" : "#6e6a3e")
+        : (tf.k < 0.12 ? "#e8e2c8" : tf.k < 0.2 ? "#d8b84a" : "#546e36");
       line3([tf.x, tf.y, 0], [tf.x - 3, tf.y, 9], c, 1.7);
       line3([tf.x, tf.y, 0], [tf.x + 3, tf.y, 11], c, 1.7);
       line3([tf.x, tf.y, 0], [tf.x, tf.y - 2, 13], c, 1.7);
@@ -4274,10 +4717,10 @@ function drawBattle(now) {
       for (let i = 0; i <= posts; i++) {
         const t = i / Math.max(1, posts);
         const px = fc[0] + (fc[2] - fc[0]) * t, py = fc[1] + (fc[3] - fc[1]) * t;
-        line3([px, py, 0], [px, py, 21], "#5d4a34", 4.2);
+        line3([px, py, 0], [px, py, 21], DESERT ? "#8a7358" : "#5d4a34", 4.2);
       }
-      line3([fc[0], fc[1], 17], [fc[2], fc[3], 17], "#6e5840", 3);
-      line3([fc[0], fc[1], 9], [fc[2], fc[3], 9], "#63503a", 2.6);
+      line3([fc[0], fc[1], 17], [fc[2], fc[3], 17], DESERT ? "#9a8266" : "#6e5840", 3);
+      line3([fc[0], fc[1], 9], [fc[2], fc[3], 9], DESERT ? "#8a7358" : "#63503a", 2.6);
     });
   }
   /* persistent crater scorch + expanding shockwave rings */
@@ -4304,18 +4747,19 @@ function drawBattle(now) {
       const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
       const nx = (-dy / len) * (road.w / 2), ny = (dx / len) * (road.w / 2);
       pushGround((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, () => {
-        poly3([[a[0]+nx*1.14,a[1]+ny*1.14,0.32],[a[0]-nx*1.14,a[1]-ny*1.14,0.32],[b[0]-nx*1.14,b[1]-ny*1.14,0.32],[b[0]+nx*1.14,b[1]+ny*1.14,0.32]], "#8a7a56");
+        poly3([[a[0]+nx*1.14,a[1]+ny*1.14,0.32],[a[0]-nx*1.14,a[1]-ny*1.14,0.32],[b[0]-nx*1.14,b[1]-ny*1.14,0.32],[b[0]+nx*1.14,b[1]+ny*1.14,0.32]],
+          DESERT ? "#b89468" : "#8a7a56");
         poly3([[a[0]+nx,a[1]+ny,0.4],[a[0]-nx,a[1]-ny,0.4],[b[0]-nx,b[1]-ny,0.4],[b[0]+nx,b[1]+ny,0.4]],
-          G.weather === "rain" ? "#8d7c5c" : "#a8946c");
+          DESERT ? "#c8a878" : G.weather === "rain" ? "#8d7c5c" : "#a8946c");
         for (const off of [-0.46, 0.46]) { /* wheel ruts */
           line3([a[0]+nx*off, a[1]+ny*off, 0.55], [b[0]+nx*off, b[1]+ny*off, 0.55],
-            "rgba(84,68,44,0.55)", 6.5);
+            DESERT ? "rgba(140,108,68,0.6)" : "rgba(84,68,44,0.55)", 6.5);
         }
         if (G.weather === "rain" && QL > 0) { /* puddle sheen */
           const mx2 = (a[0] + b[0]) / 2, my2 = (a[1] + b[1]) / 2;
           groundEllipse(mx2, my2, 42, 15, "rgba(190,212,226,0.4)", Math.atan2(dy, dx));
         }
-        const dashes = Math.floor(len / 56);
+        const dashes = DESERT ? 0 : Math.floor(len / 56);
         for (let dsh = 0; dsh < dashes; dsh += 2) {
           const t0 = dsh / dashes, t1 = (dsh + 1) / dashes;
           line3([a[0]+dx*t0, a[1]+dy*t0, 0.8], [a[0]+dx*t1, a[1]+dy*t1, 0.8], "rgba(255,255,255,0.35)", 3);
@@ -4323,8 +4767,8 @@ function drawBattle(now) {
       });
     }
   }
-  /* beach hedgehogs */
-  for (let x = 90; x < WORLD.w; x += 150) {
+  /* beach hedgehogs (Normandy only) */
+  for (let x = 90; !DESERT && x < WORLD.w; x += 150) {
     const y = 225 + (x % 3) * 18;
     pushGround(x, y, () => {
       groundEllipse(x + 7, y + 6, 21, 10, "rgba(60,50,36,0.35)");
@@ -4444,9 +4888,10 @@ function drawBattle(now) {
     for (const fc of faces) fc.draw();
     poly3(corners.map((c) => [c[0], c[1], height]), shade(top, 1.13));
   };
-  const OB_H = { house:95, bunker:52, hedge:46, wall:21, ruin:58, haystack:46, wreck:34, sandbag:22, stonewall:34, crater:0, trench:0 };
+  const OB_H = { house:95, bunker:52, hedge:46, wall:21, ruin:58, haystack:46, wreck:34, sandbag:22, stonewall:34, crater:0, trench:0,
+    sandstone:78, rock:88, tower:118, fueltank:64, pipeline:26, warehouse:72, dune:0 };
   OBSTACLES.forEach((o, oi) => {
-    const flat = o.kind === "crater" || o.kind === "trench";
+    const flat = o.kind === "crater" || o.kind === "trench" || o.kind === "dune";
     pushItem(o.x + o.w / 2, o.y + o.h / 2, 20, () => {
       const hpFrac = clamp((G.obstacleHp[oi] == null ? OBSTACLE_HP[o.kind] : G.obstacleHp[oi]) / OBSTACLE_HP[o.kind], 0, 1);
       if (G.destroyedObstacles.has(oi)) {
@@ -4475,7 +4920,7 @@ function drawBattle(now) {
           if (QL === 2 && k % 4 === 1) circle3(hx + 6, hy + 4, 40, 2.6, "#a83a30");
         }
       } else if (o.kind === "wall") {
-        box(o.x, o.y, o.w, o.h, 21, "#a4a49a", "#82827a", "#6c6c62");
+        box(o.x, o.y, o.w, o.h, 21, DESERT ? "#c4b498" : "#a4a49a", DESERT ? "#a49478" : "#82827a", DESERT ? "#8a7c62" : "#6c6c62");
         if (QL > 0) {
           for (let px = o.x + 44; px < o.x + o.w - 8; px += 88) {
             line3([px, o.y + o.h + 0.6, 2], [px, o.y + o.h + 0.6, 20], "rgba(70,70,62,0.65)", 2);
@@ -4488,8 +4933,8 @@ function drawBattle(now) {
           line3([o.x + 2, o.y + 2, 22], [o.x + o.w - 2, o.y + 2, 22], "rgba(240,240,228,0.5)", 2.4);
         }
       } else if (o.kind === "bunker") {
-        box(o.x, o.y, o.w, o.h, 44, "#8b8b81", "#6f6f65", "#595950");
-        box(o.x - 5, o.y - 5, o.w + 10, o.h + 10, 50, "#7d7d73", "#62625a", "#4f4f47");
+        box(o.x, o.y, o.w, o.h, 44, DESERT ? "#c9b088" : "#8b8b81", DESERT ? "#a8906a" : "#6f6f65", DESERT ? "#8f7856" : "#595950");
+        box(o.x - 5, o.y - 5, o.w + 10, o.h + 10, 50, DESERT ? "#bda37c" : "#7d7d73", DESERT ? "#9c8460" : "#62625a", DESERT ? "#826c4e" : "#4f4f47");
         poly3([[o.x+o.w/2-19,o.y+o.h+5.6,25],[o.x+o.w/2+19,o.y+o.h+5.6,25],
                [o.x+o.w/2+19,o.y+o.h+5.6,36],[o.x+o.w/2-19,o.y+o.h+5.6,36]], "#141410");
         poly3([[o.x+o.w/2-19,o.y+o.h+5.7,36],[o.x+o.w/2+19,o.y+o.h+5.7,36],
@@ -4503,9 +4948,9 @@ function drawBattle(now) {
         }
       } else if (o.kind === "crater") {
         const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-        groundEllipse(cx, cy, o.w * 0.58, o.h * 0.58, "#5a4a34");
-        groundEllipse(cx, cy, o.w * 0.46, o.h * 0.46, "#463826");
-        groundEllipse(cx, cy, o.w * 0.32, o.h * 0.32, "#332818");
+        groundEllipse(cx, cy, o.w * 0.58, o.h * 0.58, DESERT ? "#a8845c" : "#5a4a34");
+        groundEllipse(cx, cy, o.w * 0.46, o.h * 0.46, DESERT ? "#8a6c48" : "#463826");
+        groundEllipse(cx, cy, o.w * 0.32, o.h * 0.32, DESERT ? "#6e5638" : "#332818");
         if (QL > 0) {
           for (let i = 0; i < 7; i++) {
             const a = i * 0.9 + oi;
@@ -4515,7 +4960,7 @@ function drawBattle(now) {
         }
       } else if (o.kind === "trench") {
         const horiz = o.w >= o.h;
-        box(o.x, o.y, o.w, o.h, 5, "#4a3a26", "#3c2f1e", "#332818");
+        box(o.x, o.y, o.w, o.h, 5, DESERT ? "#9a7a52" : "#4a3a26", DESERT ? "#826444" : "#3c2f1e", DESERT ? "#6e5638" : "#332818");
         if (QL > 0) {
           const len = horiz ? o.w : o.h;
           for (let d = 8; d < len - 4; d += 22) {
@@ -4538,7 +4983,7 @@ function drawBattle(now) {
           if (QL > 0) circle3(px - 3, py - 2, 25, 6, "#a8946c");
         }
       } else if (o.kind === "stonewall") {
-        box(o.x, o.y, o.w, o.h, 30, "#9a968c", "#7e7a70", "#6a665c");
+        box(o.x, o.y, o.w, o.h, 30, DESERT ? "#b89c72" : "#9a968c", DESERT ? "#9c825e" : "#7e7a70", DESERT ? "#826c4e" : "#6a665c");
         if (QL > 0) {
           const horiz = o.w >= o.h, len = horiz ? o.w : o.h;
           for (let d = 14; d < len - 6; d += 26) {
@@ -4551,9 +4996,9 @@ function drawBattle(now) {
         }
       } else if (o.kind === "ruin") {
         /* two broken walls meeting at a corner + rubble */
-        box(o.x, o.y, o.w, 16, 54, "#b8a888", "#a08d6c", "#8a795c");
-        box(o.x, o.y, 16, o.h, 44, "#b0a07e", "#97835f", "#7f6f50");
-        box(o.x + o.w - 34, o.y + o.h - 14, 34, 14, 26, "#a8946c", "#8a795c", "#75664a");
+        box(o.x, o.y, o.w, 16, 54, DESERT ? "#d8bc8c" : "#b8a888", DESERT ? "#c0a474" : "#a08d6c", DESERT ? "#a88c5e" : "#8a795c");
+        box(o.x, o.y, 16, o.h, 44, DESERT ? "#d0b484" : "#b0a07e", DESERT ? "#b89c6a" : "#97835f", DESERT ? "#9c8458" : "#7f6f50");
+        box(o.x + o.w - 34, o.y + o.h - 14, 34, 14, 26, DESERT ? "#c8ac7a" : "#a8946c", DESERT ? "#ae9464" : "#8a795c", DESERT ? "#947c52" : "#75664a");
         if (QL > 0) {
           poly3([[o.x+24,o.y+16.6,30],[o.x+40,o.y+16.6,30],[o.x+40,o.y+16.6,46],[o.x+24,o.y+16.6,46]], "#2c2620");
           line3([o.x + 52, o.y + 16.7, 52], [o.x + 62, o.y + 16.7, 34], "rgba(40,34,28,0.8)", 2);
@@ -4585,6 +5030,169 @@ function drawBattle(now) {
           circle3(cx + 20, cy - 6, 24, 7, "rgba(120,70,40,0.55)");
           const ph = (now / 3600 + oi * 0.31) % 1;
           circle3(cx + ph * 16, cy, 34 + ph * 40, 5 + ph * 10, "rgba(70,66,60," + (0.3 * (1 - ph)) + ")");
+        }
+      } else if (o.kind === "dune") {
+        /* rolling sand mound: layered ellipses + sunlit crest (drive over it) */
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        groundEllipse(cx + 14, cy + 10, o.w * 0.56, o.h * 0.58, "rgba(168,130,84,0.55)");
+        groundEllipse(cx, cy, o.w * 0.54, o.h * 0.56, "#e6c68e");
+        groundEllipse(cx - o.w * 0.06, cy - o.h * 0.08, o.w * 0.4, o.h * 0.42, "#eccd97");
+        groundEllipse(cx - o.w * 0.1, cy - o.h * 0.14, o.w * 0.26, o.h * 0.28, "#f2d8a4");
+        if (QL > 0) {
+          const crest = [];
+          for (let k = 0; k <= 8; k++) {
+            const t = k / 8;
+            crest.push([o.x + o.w * (0.14 + t * 0.72),
+              cy - o.h * 0.16 + Math.sin(t * Math.PI * 1.6 + oi) * o.h * 0.1, 1.2]);
+          }
+          for (let i = 0; i < crest.length - 1; i++)
+            line3(crest[i], crest[i + 1], "rgba(255,240,200,0.75)", 3.2);
+          for (let i = 0; i < 4; i++) {
+            const gx = o.x + o.w * (0.24 + i * 0.17), gy = cy + o.h * 0.24;
+            line3([gx, gy, 0.8], [gx + 26, gy + 6, 0.8], "rgba(178,140,84,0.5)", 2.6);
+          }
+        }
+      } else if (o.kind === "rock") {
+        /* canyon / mountain rock mass with strata + ledge plateau */
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        const seedR = ((oi * 53) % 17) / 17; /* per-rock variation */
+        const tall = o.ledge ? 52 : 70 + seedR * 26;
+        const shX = (seedR - 0.5) * o.w * 0.16;
+        box(o.x + 3, o.y + 3, o.w - 6, o.h - 6, tall * 0.55, "#a8845e", "#8a6c4a", "#70563a");
+        box(o.x + o.w * 0.1 + shX, o.y + o.h * 0.12, o.w * 0.8, o.h * 0.76, tall * 0.82, "#b89468", "#96754e", "#7c6040");
+        box(o.x + o.w * 0.22 - shX, o.y + o.h * 0.24, o.w * 0.56, o.h * 0.52, tall, "#c4a071", "#a07a52", "#866644");
+        if (QL > 0) { /* sun facet + shadow facet on the front face */
+          poly3([[o.x + 6, o.y + o.h + 0.6, 4],
+                 [o.x + o.w * (0.34 + seedR * 0.2), o.y + o.h + 0.6, tall * 0.8],
+                 [o.x + o.w * 0.12, o.y + o.h + 0.6, tall * 0.52]],
+                "rgba(216,182,130,0.5)");
+          poly3([[o.x + o.w - 6, o.y + o.h + 0.6, 4],
+                 [o.x + o.w * (0.62 + seedR * 0.16), o.y + o.h + 0.6, tall * 0.72],
+                 [o.x + o.w * 0.88, o.y + o.h + 0.6, tall * 0.4]],
+                "rgba(96,72,46,0.42)");
+        }
+        if (QL > 0) {
+          for (let i = 0; i < 3; i++) {
+            const yy = o.y + o.h + 1, zz = 16 + i * (tall * 0.26);
+            line3([o.x + 8, yy, zz], [o.x + o.w - 8, yy, zz + 4], "rgba(90,66,42,0.55)", 2.4);
+          }
+          circle3(cx - o.w * 0.28, cy, tall + 4, Math.min(17, o.w * 0.12), "#cdaa7a");
+          circle3(cx + o.w * 0.24, cy + 4, tall + 2, Math.min(13, o.w * 0.09), "#b89468");
+          if (o.ledge) { /* sandbagged firing ledge on the plateau edge */
+            for (let d = 12; d < o.w - 8; d += 19)
+              circle3(o.x + d, o.y + o.h - 8, tall + 7, 8, (d / 19) % 2 ? "#97855f" : "#847252");
+          }
+        }
+      } else if (o.kind === "sandstone") {
+        /* flat-roof desert building with parapet, dome on some, awning */
+        box(o.x, o.y, o.w, o.h, 62, "#e0c294", "#c8a878", "#ae9064");
+        box(o.x - 4, o.y - 4, o.w + 8, o.h + 8, 68, "#d8ba8a", "#bfa070", "#a5855c");
+        if (oi % 3 === 0) {
+          circle3(o.x + o.w / 2, o.y + o.h / 2, 71, Math.min(o.w, o.h) * 0.37, "#e8cca0");
+          circle3(o.x + o.w / 2, o.y + o.h / 2, 77, Math.min(o.w, o.h) * 0.27, "#eed2a6");
+          circle3(o.x + o.w / 2, o.y + o.h / 2, 82, Math.min(o.w, o.h) * 0.15, "#f0d8ae");
+          line3([o.x + o.w / 2, o.y + o.h / 2, 84], [o.x + o.w / 2, o.y + o.h / 2, 95], "#8a6c44", 2.6);
+        }
+        const wins = Math.max(2, Math.floor(o.w / 34));
+        for (let i = 0; i < wins; i++) {
+          const wx = o.x + 15 + i * ((o.w - 30) / Math.max(1, wins - 1));
+          poly3([[wx-6,o.y+o.h+0.5,34],[wx+6,o.y+o.h+0.5,34],[wx+6,o.y+o.h+0.5,52],[wx-6,o.y+o.h+0.5,52]],
+            (oi + i) % 3 === 0 && hpFrac > 0.4 ? "#e8b45e" : "#3a3428");
+          if (QL > 0) poly3([[wx-9,o.y+o.h+1,54],[wx+9,o.y+o.h+1,54],[wx+11,o.y+o.h+13,46],[wx-11,o.y+o.h+13,46]],
+            i % 2 ? "#9c4a38" : "#7a6a4a");
+        }
+        poly3([[o.x+o.w/2-8,o.y+o.h+0.5,0],[o.x+o.w/2+8,o.y+o.h+0.5,0],
+               [o.x+o.w/2+8,o.y+o.h+0.5,30],[o.x+o.w/2-8,o.y+o.h+0.5,30]], "#5a4632");
+        if (QL > 0) {
+          for (let d = 14; d < o.w - 6; d += 26)
+            line3([o.x + d, o.y + o.h + 0.6, 8], [o.x + d, o.y + o.h + 0.6, 60], "rgba(150,118,78,0.45)", 1.8);
+          circle3(o.x + o.w - 12, o.y + 12, 70, 9, "rgba(196,158,102,0.7)");
+        }
+        if (hpFrac < 0.6) circle3(o.x + o.w * 0.7, o.y + o.h + 1, 42, 13, "rgba(40,32,24,0.5)");
+      } else if (o.kind === "warehouse") {
+        box(o.x, o.y, o.w, o.h, 52, "#a89a84", "#8a7c66", "#71634f");
+        poly3([[o.x-5,o.y+o.h+4,52],[o.x+o.w+5,o.y+o.h+4,52],[o.x+o.w-10,o.y+o.h/2,72],[o.x+10,o.y+o.h/2,72]], "#7d7264");
+        poly3([[o.x+o.w+5,o.y-4,52],[o.x-5,o.y-4,52],[o.x+10,o.y+o.h/2,72],[o.x+o.w-10,o.y+o.h/2,72]], "#8d8272");
+        if (QL > 0) for (let d = 16; d < o.w - 8; d += 24)
+          line3([o.x + d, o.y + o.h + 0.6, 6], [o.x + d, o.y + o.h + 0.6, 50], "rgba(80,70,56,0.5)", 2);
+        poly3([[o.x+o.w/2-22,o.y+o.h+0.6,0],[o.x+o.w/2+22,o.y+o.h+0.6,0],
+               [o.x+o.w/2+22,o.y+o.h+0.6,38],[o.x+o.w/2-22,o.y+o.h+0.6,38]], "#4c4438");
+        line3([o.x + o.w / 2, o.y + o.h + 0.8, 2], [o.x + o.w / 2, o.y + o.h + 0.8, 36], "rgba(200,190,170,0.6)", 2);
+        if (QL > 0) {
+          box(o.x + 8, o.y + o.h + 2, 28, 20, 20, "#96733e", "#775a33", "#60492a");
+          box(o.x + o.w - 36, o.y + o.h + 2, 28, 20, 16, "#8a6a3a", "#6e5430", "#59432a");
+        }
+      } else if (o.kind === "tower") {
+        /* watchtower: braced legs, cabin with slit windows, pyramid roof */
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        if (QL > 0) groundEllipse(cx + 16, cy + 12, o.w * 0.62, o.h * 0.4, "rgba(90,66,42,0.32)");
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+          line3([cx + sx * o.w * 0.42, cy + sy * o.h * 0.42, 0],
+                [cx + sx * o.w * 0.3, cy + sy * o.h * 0.3, 74], "#6e5840", 5.5);
+        }
+        if (QL > 0) {
+          line3([o.x + 4, o.y + o.h - 2, 12], [o.x + o.w - 4, o.y + o.h - 2, 62], "#7d6448", 3);
+          line3([o.x + o.w - 4, o.y + o.h - 2, 12], [o.x + 4, o.y + o.h - 2, 62], "#7d6448", 3);
+          for (let zz = 10; zz < 70; zz += 13)
+            line3([cx - 9, o.y + o.h - 1, zz], [cx + 9, o.y + o.h - 1, zz], "#8a7358", 2.6);
+        }
+        box(cx - o.w * 0.42, cy - o.h * 0.42, o.w * 0.84, o.h * 0.84, 96, "#c8a878", "#a8895e", "#8f7350");
+        poly3([[cx-o.w*0.3,cy+o.h*0.43,80],[cx+o.w*0.3,cy+o.h*0.43,80],
+               [cx+o.w*0.3,cy+o.h*0.43,90],[cx-o.w*0.3,cy+o.h*0.43,90]], "#241f18");
+        poly3([[cx-o.w*0.52,cy+o.h*0.52,96],[cx+o.w*0.52,cy+o.h*0.52,96],[cx,cy,122]], "#9c5a3c");
+        poly3([[cx+o.w*0.52,cy-o.h*0.52,96],[cx-o.w*0.52,cy-o.h*0.52,96],[cx,cy,122]], "#aa6844");
+        poly3([[cx-o.w*0.52,cy-o.h*0.52,96],[cx-o.w*0.52,cy+o.h*0.52,96],[cx,cy,122]], "#8f5136");
+        poly3([[cx+o.w*0.52,cy+o.h*0.52,96],[cx+o.w*0.52,cy-o.h*0.52,96],[cx,cy,122]], "#a05f3e");
+        if (QL > 0 && (now % 2000) < 260) circle3(cx, cy, 126, 4.5, "#ff5040");
+      } else if (o.kind === "fueltank") {
+        /* explosive refinery fuel tank: banded cylinder + hazard stripe */
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2, R = o.w / 2;
+        if (QL > 0) groundEllipse(cx + 16, cy + 12, R * 1.12, R * 0.66, "rgba(90,66,42,0.34)");
+        circle3(cx, cy, 7, R, "#8d8272");
+        circle3(cx, cy, 15, R * 0.995, "#948874");
+        circle3(cx, cy, 23, R * 0.99, "#9c9080");
+        circle3(cx, cy, 31, R * 0.985, "#a49884");
+        circle3(cx, cy, 39, R * 0.98, "#a89a88");
+        circle3(cx, cy, 47, R * 0.97, "#b0a28c");
+        circle3(cx, cy, 53, R * 0.94, "#b8aa94");
+        circle3(cx, cy, 56, R * 0.82, "#c2b49c");
+        circle3(cx, cy, 58, R * 0.55, "#cbbca4");
+        if (QL > 0) {
+          circle3(cx, cy, 27, R * 1.0, "rgba(196,74,44,0.9)");
+          circle3(cx, cy, 30, R * 0.99, "#a49884");
+          line3([cx - R * 0.7, cy + R * 0.72, 6], [cx - R * 0.7, cy + R * 0.72, 50], "#6e6252", 4);
+          circle3(cx + R * 0.34, cy - R * 0.2, 59, 7, "#7d7264");
+          const c = project([cx, cy + R + 4, 30]);
+          if (c && c.depth < 1000) {
+            g.fillStyle = "#ffd76a";
+            g.font = "800 " + clamp(13 * c.scale, 8, 18) + "px system-ui, sans-serif";
+            g.textAlign = "center"; g.textBaseline = "middle";
+            g.fillText("⚠ FUEL", c.x, c.y);
+          }
+        }
+        if (hpFrac < 0.65 && QL > 0) {
+          const ph = (now / 900 + oi * 0.4) % 1;
+          circle3(cx + ph * 14, cy, 60 + ph * 30, 5 + ph * 9, "rgba(70,62,54," + (0.4 * (1 - ph)) + ")");
+        }
+      } else if (o.kind === "pipeline") {
+        /* low pipeline on supports: hard cover you can shoot over the top of */
+        const horiz = o.w >= o.h, len = horiz ? o.w : o.h;
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        if (QL > 0) groundEllipse(cx + 10, cy + 8, horiz ? len * 0.52 : 20, horiz ? 20 : len * 0.52, "rgba(90,66,42,0.3)");
+        for (let d = 16; d < len; d += 52) {
+          const px = horiz ? o.x + d : cx, py = horiz ? cy : o.y + d;
+          box(px - 7, py - 7, 14, 14, 13, "#8a7c66", "#71634f", "#5d5142");
+        }
+        const a = horiz ? [o.x + 4, cy, 21] : [cx, o.y + 4, 21];
+        const b = horiz ? [o.x + o.w - 4, cy, 21] : [cx, o.y + o.h - 4, 21];
+        line3(a, b, "#7d7264", 17);
+        line3([a[0], a[1], 26], [b[0], b[1], 26], "#9c9080", 9);
+        if (QL > 0) {
+          for (let d = 40; d < len - 10; d += 64) {
+            const px = horiz ? o.x + d : cx, py = horiz ? cy : o.y + d;
+            circle3(px, py, 30, 8.5, "#a33b2e");
+            circle3(px, py, 34, 4.5, "#c9b896");
+          }
         }
       } else {
         box(o.x, o.y, o.w, o.h, 62, "#cdbb9c", "#bca982", "#a08d6c");
@@ -4656,6 +5264,51 @@ function drawBattle(now) {
   });
   TREES.forEach((t, ti) => {
     pushItem(t.x, t.y, 40, () => {
+      if (DESERT) {
+        /* palm: leaning trunk, drooping fronds, coconuts */
+        const hpFracP = clamp((G.treeHp[ti] == null ? TREE_HP : G.treeHp[ti]) / TREE_HP, 0, 1);
+        if (G.destroyedTrees.has(ti)) {
+          line3([t.x,t.y,2],[t.x+38,t.y+14,3],"#7a5c3e",6);
+          circle3(t.x+44, t.y+16, 8, t.r * 0.62, "#5d6e3a");
+          line3([t.x,t.y,0],[t.x+3,t.y,14],"#8a6a48",7);
+          return;
+        }
+        if (QL > 0) groundEllipse(t.x + 20, t.y + 13, t.r * 1.35, t.r * 0.72, "rgba(120,88,52,0.34)");
+        const lean = ((ti * 37) % 10 - 5) * 1.6;
+        const swayP = Math.sin(now / 1300 + ti * 1.7) *
+          (G.weather === "sandstorm" ? 7 : G.weather === "dust" ? 4.5 : 1.8);
+        const topX = t.x + lean + swayP, topY = t.y - 4;
+        line3([t.x,t.y,0],[t.x + lean * 0.4,t.y - 2,34],"#8a6a48",6.5);
+        line3([t.x + lean * 0.4,t.y - 2,34],[topX,topY,66],"#96754e",5);
+        if (QL > 0) for (let zz = 10; zz < 62; zz += 11) {
+          const fx = t.x + lean * (zz / 66);
+          line3([fx - 4, t.y - zz * 0.05, zz], [fx + 4, t.y - zz * 0.05, zz], "rgba(110,82,52,0.7)", 2.2);
+        }
+        const fronds = QL === 0 ? 6 : 9;
+        const fullP = 0.5 + hpFracP * 0.5;
+        for (let i = 0; i < fronds; i++) {
+          const a = (i / fronds) * Math.PI * 2 + ti * 0.7;
+          const reach = t.r * 1.58 * fullP;
+          const mx = topX + Math.cos(a) * reach * 0.55, my = topY + Math.sin(a) * reach * 0.55;
+          const ex = topX + Math.cos(a) * reach, ey = topY + Math.sin(a) * reach;
+          const col = i % 2 ? "#4c7a34" : "#5d8a3e";
+          line3([topX,topY,66],[mx,my,84],col,5.2);
+          line3([mx,my,84],[ex,ey,66],col,3.9);
+          if (QL === 2) {
+            circle3(ex, ey, 65, 3.8, "#6e9a48");
+            const px = Math.cos(a + 0.5), py = Math.sin(a + 0.5);
+            line3([mx,my,83],[mx + px * reach * 0.3, my + py * reach * 0.3, 72], col, 2.4);
+            line3([mx,my,83],[mx - py * reach * 0.3, my + px * reach * 0.3, 72], col, 2.4);
+          }
+        }
+        circle3(topX, topY, 68, 9.5, "#5d8a3e");
+        if (QL > 0) {
+          circle3(topX - 6, topY + 3, 60, 4.2, "#7a5c34");
+          circle3(topX + 6, topY + 2, 59, 4.2, "#8a6a3e");
+          circle3(topX, topY + 7, 58, 4, "#6e5230");
+        }
+        return;
+      }
       if (G.destroyedTrees.has(ti)) {
         line3([t.x,t.y,2],[t.x+34,t.y+12,2],"#4c3a26",6);
         circle3(t.x+40, t.y+14, 8, t.r * 0.7, "#44512e");
@@ -4671,7 +5324,7 @@ function drawBattle(now) {
         line3([t.x,t.y,2],[t.x - 9,t.y + 6,2],"#3e2f20",4);
         line3([t.x,t.y,2],[t.x + 10,t.y + 5,2],"#3e2f20",4);
       }
-      const sway = Math.sin(now / 1500 + ti * 1.7) * (G.weather === "dust" ? 4.5 : 1.6);
+      const sway = Math.sin(now / 1500 + ti * 1.7) * (G.weather === "dust" || G.weather === "sandstorm" ? 4.5 : 1.6);
       const full = 0.55 + hpFrac * 0.45;
       circle3(t.x + sway, t.y, 60, t.r * 1.08 * full, hpFrac < 0.5 ? "#44542a" : "#36502a");
       circle3(t.x - t.r * 0.55 + sway, t.y - 3, 68, t.r * 0.78 * full, "#3f602f");
@@ -5358,17 +6011,35 @@ function drawBattle(now) {
     sheen.addColorStop(1, "rgba(90,118,140,0.22)");
     g.fillStyle = sheen; g.fillRect(0, 0, W, H);
   }
-  if (G.weather === "dust") {
-    const grains = QL === 2 ? 130 : QL === 1 ? 80 : 36;
-    g.strokeStyle = "rgba(222,192,140,0.5)"; g.lineWidth = 1.6; g.lineCap = "round";
+  if (G.weather === "dust" || G.weather === "sandstorm") {
+    const storm = G.weather === "sandstorm";
+    const grains = (QL === 2 ? 130 : QL === 1 ? 80 : 36) * (storm ? 2 : 1);
+    g.strokeStyle = storm ? "rgba(226,192,138,0.72)" : "rgba(222,192,140,0.5)";
+    g.lineWidth = storm ? 2.1 : 1.6; g.lineCap = "round";
     g.beginPath();
     for (let i = 0; i < grains; i++) {
-      const rx = (((i * 211 + now * 1.15) % (W + 90)) + W + 90) % (W + 90) - 45;
+      const speed = storm ? 1.9 : 1.15;
+      const rx = (((i * 211 + now * speed) % (W + 90)) + W + 90) % (W + 90) - 45;
       const ry = ((i * 167 + Math.sin(now / 500 + i) * 26) % (H + 30) + H + 30) % (H + 30) - 15;
-      g.moveTo(rx, ry); g.lineTo(rx + 17, ry + 3);
+      g.moveTo(rx, ry); g.lineTo(rx + (storm ? 30 : 17), ry + 3);
     }
     g.stroke();
-    g.fillStyle = "rgba(196,160,105,0.17)";
+    if (storm && QL > 0) { /* rolling sand walls */
+      for (let i = 0; i < 5; i++) {
+        const span = W + 560;
+        const fx = (((i * 463 + now * 0.32) % span) + span) % span - 280;
+        const fy = horizonY + 30 + (i % 3) * (H - horizonY) * 0.26;
+        const fg = g.createRadialGradient(fx, fy, 10, fx, fy, 260);
+        fg.addColorStop(0, "rgba(216,178,120,0.4)");
+        fg.addColorStop(1, "rgba(216,178,120,0)");
+        g.fillStyle = fg;
+        g.beginPath(); g.ellipse(fx, fy, 260, 64, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    const wash = g.createLinearGradient(0, horizonY - 40, 0, H);
+    wash.addColorStop(0, storm ? "rgba(198,158,100,0.52)" : "rgba(196,160,105,0.17)");
+    wash.addColorStop(1, storm ? "rgba(198,158,100,0.3)" : "rgba(196,160,105,0.17)");
+    g.fillStyle = wash;
     g.fillRect(0, 0, W, H);
   }
   /* warm grade + vignette + film grain */
@@ -5497,22 +6168,40 @@ function drawMinimap(now) {
   const c = $("minimap"), g = c.getContext("2d");
   const W = c.width, H = c.height;
   const sx = W / WORLD.w, sy = H / WORLD.h;
-  g.fillStyle = "#4c5a34"; g.fillRect(0, 0, W, H);
-  const fieldTints = ["#55653a", "#5d6c3e", "#4c5c34", "#66703f"];
-  for (let gy = 338, row = 0; gy < WORLD.h; gy += 190, row++) {
-    for (let gx = 0, colI = 0; gx < WORLD.w; gx += 260, colI++) {
-      g.fillStyle = fieldTints[Math.abs((gx * 7 + gy * 13) >> 4) % fieldTints.length];
-      g.fillRect(gx * sx, gy * sy, 260 * sx, 190 * sy);
+  const DESERT = CURMAP.id === "desert";
+  if (DESERT) {
+    g.fillStyle = "#dcb87e"; g.fillRect(0, 0, W, H);
+    const sandTints = ["#e3c189", "#d4ae72", "#e8c992", "#d9b47e"];
+    for (let gy = 0; gy < WORLD.h; gy += 190) {
+      for (let gx = 0; gx < WORLD.w; gx += 260) {
+        g.fillStyle = (gy < 620 && gx > 650 && gx < 1750)
+          ? "#c2a071" : sandTints[Math.abs((gx * 7 + gy * 13) >> 4) % sandTints.length];
+        g.fillRect(gx * sx, gy * sy, 260 * sx, 190 * sy);
+      }
     }
+    /* oasis ponds */
+    g.fillStyle = "#3d7d8c";
+    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+      g.beginPath(); g.ellipse(pond[0] * sx, pond[1] * sy, pond[2] * sx, pond[3] * sy, 0, 0, Math.PI * 2); g.fill();
+    }
+  } else {
+    g.fillStyle = "#4c5a34"; g.fillRect(0, 0, W, H);
+    const fieldTints = ["#55653a", "#5d6c3e", "#4c5c34", "#66703f"];
+    for (let gy = 338, row = 0; gy < WORLD.h; gy += 190, row++) {
+      for (let gx = 0, colI = 0; gx < WORLD.w; gx += 260, colI++) {
+        g.fillStyle = fieldTints[Math.abs((gx * 7 + gy * 13) >> 4) % fieldTints.length];
+        g.fillRect(gx * sx, gy * sy, 260 * sx, 190 * sy);
+      }
+    }
+    g.fillStyle = "#35637e"; g.fillRect(0, 0, W, 188 * sy);
+    g.fillStyle = "#4d8aa4"; g.fillRect(0, 140 * sy, W, 48 * sy);
+    g.fillStyle = "#c9b184"; g.fillRect(0, 188 * sy, W, 150 * sy);
+    g.fillStyle = "rgba(248,252,250,0.85)";
+    g.fillRect(0, (186 + Math.sin(now / 850) * 5) * sy, W, 1.6);
   }
-  g.fillStyle = "#35637e"; g.fillRect(0, 0, W, 188 * sy);
-  g.fillStyle = "#4d8aa4"; g.fillRect(0, 140 * sy, W, 48 * sy);
-  g.fillStyle = "#c9b184"; g.fillRect(0, 188 * sy, W, 150 * sy);
-  g.fillStyle = "rgba(248,252,250,0.85)";
-  g.fillRect(0, (186 + Math.sin(now / 850) * 5) * sy, W, 1.6);
-  g.fillStyle = "rgba(44,58,32,0.9)";
+  g.fillStyle = DESERT ? "rgba(62,110,52,0.95)" : "rgba(44,58,32,0.9)";
   for (const t of TREES) { g.beginPath(); g.arc(t.x * sx, t.y * sy, 2.1, 0, Math.PI * 2); g.fill(); }
-  g.strokeStyle = "rgba(220,205,160,0.65)"; g.lineWidth = 2.4; g.lineCap = "round";
+  g.strokeStyle = DESERT ? "rgba(150,112,70,0.8)" : "rgba(220,205,160,0.65)"; g.lineWidth = 2.4; g.lineCap = "round";
   for (const road of ROADS) {
     g.beginPath();
     road.pts.forEach((pt, i) => (i === 0 ? g.moveTo(pt[0] * sx, pt[1] * sy) : g.lineTo(pt[0] * sx, pt[1] * sy)));
@@ -5520,13 +6209,19 @@ function drawMinimap(now) {
   }
   OBSTACLES.forEach((o, oi) => {
     if (G.destroyedObstacles.has(oi)) return;
-    g.fillStyle = o.kind === "house" || o.kind === "ruin" ? "#c9b896"
+    g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#c9b896"
       : o.kind === "hedge" ? "#2e4a22"
-      : o.kind === "crater" || o.kind === "trench" ? "rgba(58,48,32,0.85)"
+      : o.kind === "crater" || o.kind === "trench" ? (DESERT ? "rgba(122,92,60,0.9)" : "rgba(58,48,32,0.85)")
+      : o.kind === "dune" ? "rgba(242,216,164,0.75)"
+      : o.kind === "rock" ? "#96754e"
+      : o.kind === "fueltank" ? "#c45a34"
+      : o.kind === "pipeline" ? "#7d7264"
+      : o.kind === "warehouse" ? "#a89a84"
+      : o.kind === "tower" ? "#8a6a44"
       : o.kind === "haystack" ? "#c9a84c"
       : o.kind === "sandbag" ? "#a08c5e"
       : o.kind === "wreck" ? "#3a3a36"
-      : o.kind === "bunker" ? "#8b8b81" : "#9c9c92";
+      : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
     g.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
   });
   for (const sc of G.scorch) {
@@ -5541,6 +6236,13 @@ function drawMinimap(now) {
     g.fillStyle = "#fff"; g.font = "700 10px system-ui, sans-serif"; g.textAlign = "center";
     g.fillText(z.id, z.x * sx, z.y * sy + 3);
   });
+  if (DESERT) {
+    for (const zl of CURMAP.zoneLabels) {
+      g.fillStyle = "rgba(90,64,38,0.92)";
+      g.font = "800 8px system-ui, sans-serif"; g.textAlign = "center";
+      g.fillText(zl.id + " · " + zl.name.toUpperCase(), zl.x * sx, zl.y * sy);
+    }
+  }
   if (G.mode === "lts") {
     g.strokeStyle = "rgba(255,90,60,0.95)"; g.lineWidth = 2.2;
     g.beginPath(); g.arc(G.shrink.cx * sx, G.shrink.cy * sy, G.shrink.r * sx, 0, Math.PI * 2); g.stroke();
@@ -5589,7 +6291,7 @@ function drawMinimap(now) {
       if (radarDown) continue;
       const d = dist2(p.x, p.y, b.x, b.y);
       if (b.hidden && d > 230) continue; /* hidden in cover: off the minimap */
-      const spotRange = radarFull ? 4000 : G.weather === "fog" ? 480 : 820;
+      const spotRange = radarFull ? 4000 : G.weather === "sandstorm" ? 380 : G.weather === "fog" ? 480 : 820;
       if (d > spotRange && !lineOfSight(p.x, p.y, b.x, b.y, false)) continue;
     }
     g.fillStyle = b.boss ? "#ff5040" : (b.color || TEAM_COLORS[b.team]);
@@ -5613,6 +6315,11 @@ function drawMinimap(now) {
   g.fillText("N", W - 10, 12);
   g.strokeStyle = "rgba(242,234,210,0.5)"; g.lineWidth = 1;
   g.strokeRect(0.5, 0.5, W - 1, H - 1);
+  if (G.weather === "sandstorm") {
+    g.fillStyle = "rgba(198,158,100,0.34)"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(120,84,44,0.95)"; g.font = "800 9px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText("🏜 SANDSTORM", W / 2, H - 5);
+  }
   if (radarDown) {
     g.fillStyle = "rgba(255,120,90,0.95)"; g.font = "700 10px system-ui, sans-serif"; g.textAlign = "center";
     g.fillText("RADAR DOWN", W / 2, 12);
@@ -5626,7 +6333,8 @@ function updateHud(force) {
   if (!p) return;
   $("hudObjective").textContent = objectiveLine();
   $("hudScore").textContent = scoreLine();
-  $("hudWeather").textContent = (G.weather === "fog" ? "🌫 Fog — short view" : G.weather === "rain" ? "🌧 Rain" : G.weather === "dust" ? "🌪 Dust storm" : "☀ Clear") +
+  $("hudWeather").textContent = weatherLabel(G.weather) +
+    (CURMAP.id === "desert" && !p.dead && terrainFactor(p.x, p.y) < 1 ? " · 🏜 sand — roads are faster" : "") +
     (MP.active
       ? " · 🌐 " + (MP.role === "host" ? "hosting" : "guest") + " " + MP.code +
         (MP.pingMs != null ? " · ping " + Math.round(MP.pingMs) + " ms" : "") +
@@ -5740,7 +6448,8 @@ function emitTrackDust() {
           vy: -Math.sin(e.hull) * (18 + spd * 0.16) + (Math.random() - 0.5) * 22,
           z: 6, vz: 13 + Math.random() * 16, life: 0,
           maxLife: 0.75 + Math.random() * 0.65, size: 4.5 + Math.random() * 4.5,
-          kind: "dust", color: G.weather === "rain" ? "rgba(96,82,62,0.42)" : "rgba(178,160,118,0.44)" });
+          kind: "dust", color: CURMAP.id === "desert" ? "rgba(216,178,120,0.52)"
+            : G.weather === "rain" ? "rgba(96,82,62,0.42)" : "rgba(178,160,118,0.44)" });
       }
     }
     if (Math.random() < (spd > 25 ? 0.75 : 0.3)) {
@@ -5899,11 +6608,10 @@ function frame() {
 const MP_VERSION = 1;
 const MP_MAX_HUMANS = 8;
 const MP_FFA_COLORS = ["#2e86c1","#c0392b","#27ae60","#e67e22","#8e44ad","#16a085","#d4ac0d","#d6336c","#5d8a2e","#7d6608","#1a5276","#922b21"];
-const MP_FFA_SPAWNS = [[350,500],[2050,500],[350,1350],[2050,1350],[1200,450],[700,1250],[1750,700],[520,820],[1900,1250],[900,520],[1500,1350],[1200,1100]];
 const MP_DIFFS = { easy:{dmg:0.68,hp:0.85,err:1.55}, normal:{dmg:1,hp:1,err:1}, hard:{dmg:1.3,hp:1.22,err:0.62} };
 const MP = {
   active: false, role: null, peer: null, code: "", phase: "idle", // idle|lobby|match|ended
-  settings: { teams: true, autoBalance: true, aiFill: true, aiCount: 4, aiDiff: "normal", killTarget: 30 },
+  settings: { teams: true, autoBalance: true, aiFill: true, aiCount: 4, aiDiff: "normal", killTarget: 30, mapId: "normandy" },
   players: [], conns: new Map(), myId: null, hostConn: null,
   pingMs: null, lastPingAt: 0, status: "", statusKind: "",
   entities: [], viewEntities: [], viewMap: new Map(),
@@ -6022,6 +6730,8 @@ function mpRenderRoom() {
   }).join("") || '<p class="hint">No players yet.</p>';
   const isHost = MP.role === "host";
   $("mpSettingsWho").textContent = isHost ? "(you control these)" : "(set by the host)";
+  $("mpMapGrid").innerHTML = mapCardsHtml(MP.settings.mapId || "normandy", "data-mpmap", !isHost);
+  paintMapPreviews($("mpMapGrid"));
   document.querySelectorAll("#mpTeamsSeg button").forEach((b) => {
     b.setAttribute("aria-pressed", String((b.dataset.mpteams === "teams") === MP.settings.teams));
     b.disabled = !isHost;
@@ -6052,6 +6762,7 @@ function mpRenderRoom() {
   $("mpStart").classList.toggle("hidden", !isHost);
   $("mpStart").disabled = !canStart;
   $("mpSettingsNote").textContent =
+    mapById(MP.settings.mapId).icon + " " + mapById(MP.settings.mapId).name + " · " +
     (MP.settings.teams ? "Teams · first team to " : "Free-for-all · first player to ") +
     MP.settings.killTarget + " kills" +
     (MP.settings.aiFill ? " · " + MP.settings.aiCount + " AI (" + MP.settings.aiDiff + ")" : " · humans only") +
@@ -6083,6 +6794,10 @@ function mpApplyLobby(lobby) {
   if (!lobby) return;
   MP.code = lobby.code || MP.code;
   MP.settings = Object.assign({}, MP.settings, lobby.settings || {});
+  if (MP.settings.mapId && MAPS[MP.settings.mapId]) {
+    settings.mapId = MP.settings.mapId;
+    setMap(settings.mapId);
+  }
   MP.players = Array.isArray(lobby.players) ? lobby.players : MP.players;
   if (MP.phase !== "match" && MP.phase !== "ended") MP.phase = "lobby";
   const me = mpLocalPlayer();
@@ -6143,6 +6858,7 @@ function mpDestroyPeer() {
 }
 function mpCreateRoom() {
   if (MP.active || MP.creating || MP.joining) return;
+  MP.settings.mapId = settings.mapId;
   if (!mpPeerAvailable()) {
     mpSetStatus("Multiplayer needs WebRTC, which this browser/embedding does not provide. Open the downloaded game file in Chrome or Edge and create the room there.", "bad");
     return;
@@ -6592,8 +7308,7 @@ function mpResetWorld() {
   G.destroyedObstacles = new Set(); G.destroyedTrees = new Set();
   G.obstacleHp = OBSTACLES.map((o) => OBSTACLE_HP[o.kind]);
   G.treeHp = TREES.map(() => TREE_HP);
-  G.barrels = [[640,640],[905,760],[1500,640],[1750,900],[520,1080],[1100,1120],[2050,760],[380,820],[1350,420],[820,420],[1900,1300],[650,1400]]
-    .map((pt) => ({ x: pt[0], y: pt[1], hp: 30, dead: false }));
+  G.barrels = CURMAP.barrels.map((pt) => ({ x: pt[0], y: pt[1], hp: 30, dead: false }));
   G.mines = []; G.smokes = []; G.artillery = []; G.supplyDrops = [];
   G.shells = []; G.particles = []; G.floatTexts = []; G.trackMarks = [];
   G.scorch = []; G.flashes = []; G.shockwaves = []; G.hitDirUntil = 0; G.dmgFlashUntil = 0;
@@ -6602,14 +7317,9 @@ function mpResetWorld() {
   G.playerCarrying = false;
   G.zoneState = ZONES.map(() => ({ progress: 0, owner: null, tick: 0 }));
   G.crates = []; G.trucks = [];
-  G.shrink = { cx: 1200, cy: 820, r: 1500, targetR: 1500, nextAt: now + 35000 };
+  G.shrink = { cx: CURMAP.shrinkCenter[0], cy: CURMAP.shrinkCenter[1], r: 1500, targetR: 1500, nextAt: now + 35000 };
   G.wave = 0; G.waveQueue = 0; G.survivalKills = 0; G.bossLives = 3;
-  G.structures = [
-    { id: "f-a", kind: "fence", team: "blue", x: 760, y: 880, w: 130, h: 14, hp: 130, maxHp: 130, reload: 0, label: "Fence" },
-    { id: "f-b", kind: "fence", team: "red", x: 1520, y: 740, w: 130, h: 14, hp: 130, maxHp: 130, reload: 0, label: "Fence" },
-    { id: "f-c", kind: "fence", team: "blue", x: 1020, y: 1230, w: 14, h: 120, hp: 130, maxHp: 130, reload: 0, label: "Fence" },
-    { id: "radar-mid", kind: "radar", team: "red", x: 1230, y: 560, w: 54, h: 54, hp: 600, maxHp: 600, reload: 0, label: "Radar post" },
-  ];
+  G.structures = CURMAP.ambientStructures.map((st) => Object.assign({}, st));
   G.kits = KIT_SPOTS.slice(0, 3).map((pt, i) => ({ id: i, x: pt[0], y: pt[1] }));
   G.weather = "clear"; G.radarOutUntil = 0; G.banner = null;
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0;
@@ -6715,6 +7425,7 @@ function mpHostStartMatch(isRematch) {
     });
     if (hostPlayer) settings.team = hostPlayer.team;
   }
+  setMap(MP.settings.mapId || settings.mapId);
   mpResetWorld();
   MP.phase = "match";
   MP.entities = [];
@@ -6806,6 +7517,10 @@ function mpGuestStart(msg) {
   MP.settings = Object.assign({}, MP.settings, msg.settings || {});
   if (Array.isArray(msg.players)) MP.players = msg.players;
   const me = mpLocalPlayer();
+  if (MP.settings.mapId && MAPS[MP.settings.mapId]) {
+    settings.mapId = MP.settings.mapId;
+    setMap(settings.mapId);
+  }
   mpResetWorld();
   MP.phase = "match";
   const now = performance.now();
@@ -7108,7 +7823,7 @@ function mpAreaDamage(x, y, radius, dmg, attackerId, environmental) {
     const o = OBSTACLES[oi];
     if (!G.destroyedObstacles.has(oi) &&
         dist2(o.x + o.w / 2, o.y + o.h / 2, x, y) < radius + Math.max(o.w, o.h) / 2) {
-      damageObstacle(oi, dmg * 0.7, attackerId === "host");
+      damageObstacle(oi, dmg * 0.7, attackerId === "host", { attackerId });
     }
   }
   for (const b of G.barrels) {
@@ -7162,7 +7877,7 @@ function mpUpdateShells(dt) {
           if (sh.ammo !== "smoke") {
             const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "ap" ? 0.6 : 0;
             const wasDestroyed = G.destroyedObstacles.has(oi);
-            damageObstacle(oi, sh.damage * mult * (o.kind === "hedge" || o.kind === "haystack" ? 0.9 : 1), sh.ownerId === "host");
+            damageObstacle(oi, sh.damage * mult * (o.kind === "hedge" || o.kind === "haystack" ? 0.9 : 1), sh.ownerId === "host", { attackerId: sh.ownerId });
             if (!wasDestroyed && G.destroyedObstacles.has(oi) && shooter && shooter.human && shooter.id !== "host") {
               mpSendToPlayer(shooter.id, { t: "ev", kind: "destroyed" });
             }
@@ -7237,7 +7952,7 @@ function mpAiInput(bot, dt, now) {
   const inp = mpZeroInput();
   inp.ammoType = bot.ammoType || "ap";
   inp.mineSeq = bot.lastMineSeq;
-  const detectRange = G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
+  const detectRange = G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
   let target = null, targetD = Infinity;
   for (const other of MP.entities) {
     if (other.dead || !mpHostile(bot, other)) continue;
@@ -7307,7 +8022,7 @@ function mpAiInput(bot, dt, now) {
     else if (rightFree && !leftFree) want += 1.05;
     else want += bot.strafe * 1.15;
   }
-  if (bot.y < 335) want = Math.PI / 2;
+  if (bot.y < CURMAP.guardY) want = Math.PI / 2;
   const diff = angleDiff(bot.hull, want);
   inp.turn = clamp(diff * 2.2, -1, 1);
   const atGoal = dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) < 46;
@@ -7350,7 +8065,8 @@ function mpStepEntity(e, dt, now) {
   else if (e.id !== "host" && now - e.lastInputAt > 1500) inp = mpZeroInput();
   e.ammoType = inp.ammoType || "ap";
   const repairing = !!inp.repair && e.hp < e.maxHp;
-  const boost = (inp.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1);
+  const boost = (inp.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1)
+    * terrainFactor(e.x, e.y);
   const prevX = e.x, prevY = e.y;
   if (inp.joyActive && Math.hypot(inp.joyX, inp.joyY) > 0.12) {
     const want = (inp.chase || 0) + Math.atan2(inp.joyX, -inp.joyY);
@@ -7478,13 +8194,9 @@ function mpStepEntity(e, dt, now) {
 }
 function mpWorldEvents(dt, now) {
   if (now > MP.weatherUntil) {
-    const options = ["clear", "fog", "rain", "dust"].filter((w) => w !== G.weather);
-    G.weather = options[Math.floor(Math.random() * options.length)];
+    G.weather = rollWeather(G.weather);
     MP.weatherUntil = now + 60000 + Math.random() * 40000;
-    mpBanner(G.weather === "fog" ? "🌫 Fog rolling in — visibility reduced. Watch the minimap!"
-      : G.weather === "rain" ? "🌧 Rain starting — slightly slower driving, shorter spotting range."
-      : G.weather === "dust" ? "🌪 Dust storm blowing in — shorter spotting range."
-      : "☀ Skies clearing over Normandy.");
+    mpBanner(weatherBanner(G.weather));
   }
   if (now > MP.eventAt) {
     MP.eventAt = now + 50000 + Math.random() * 30000;
@@ -7494,20 +8206,22 @@ function mpWorldEvents(dt, now) {
       for (let i = 0; i < 5; i++) {
         G.artillery.push({
           x: clamp((anchor ? anchor.x : 1200) + (Math.random() - 0.5) * 900, 80, WORLD.w - 80),
-          y: clamp((anchor ? anchor.y : 820) + (Math.random() - 0.5) * 700, 360, WORLD.h - 80),
+          y: clamp((anchor ? anchor.y : 820) + (Math.random() - 0.5) * 700, CURMAP.artyMinY, WORLD.h - 80),
           at: now + 2600 + i * 650, r: 105,
         });
       }
       mpBanner("💣 Artillery barrage incoming — red rings mark impact zones. Move!");
     } else if (roll < 0.62) {
-      G.supplyDrops.push({ x: 300 + Math.random() * (WORLD.w - 600), y: 420 + Math.random() * (WORLD.h - 560) });
+      G.supplyDrops.push({ x: 300 + Math.random() * (WORLD.w - 600), y: CURMAP.supplyMinY + Math.random() * (WORLD.h - CURMAP.supplyMinY - 140) });
       mpBanner("📦 Emergency supply drop on the battlefield — drive over it for full ammo and mines (marked on minimap).");
     } else if (roll < 0.82) {
       G.radarOutUntil = now + 25000;
       mpBanner("📡 Radar jammed for 25s — minimap spotting is down!");
     } else {
-      G.weather = "fog"; MP.weatherUntil = now + 22000;
-      mpBanner("🌫 A fog bank rolls off the Channel…");
+      G.weather = CURMAP.id === "desert" ? "sandstorm" : "fog"; MP.weatherUntil = now + 22000;
+      mpBanner(CURMAP.id === "desert"
+        ? "🏜 A wall of sand rolls over the battlefield — SANDSTORM!"
+        : "🌫 A fog bank rolls off the Channel…");
     }
   }
   for (let i = G.artillery.length - 1; i >= 0; i--) {
@@ -7696,7 +8410,8 @@ function mpGuestPredict(dt, input) {
   if (!p || !MP.pred || p.dead || G.paused || G.endState) return;
   const tank = G.tank;
   const repairing = input.repair && p.hp < p.maxHp;
-  const boost = (input.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1);
+  const boost = (input.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1)
+    * terrainFactor(MP.pred.x, MP.pred.y);
   if (input.joyActive && Math.hypot(input.joyX, input.joyY) > 0.12) {
     const want = G.chaseAngle + Math.atan2(input.joyX, -input.joyY);
     MP.pred.hull = angleLerp(MP.pred.hull, want, dt * tank.turn * 2.2);
@@ -8009,7 +8724,9 @@ window.addEventListener("keydown", (e) => {
   if (k === "KeyT" && G.mode === "convoy") {
     G.convoyRoute = G.convoyRoute === 0 ? 1 : 0;
     for (const tr of G.trucks) tr.wp = Math.min(tr.wp, CONVOY_ROUTES[G.convoyRoute].length - 1);
-    say("Convoy route: " + (G.convoyRoute === 0 ? "village road" : "southern road") + ".");
+    say("Convoy route: " + (CURMAP.id === "desert"
+      ? (G.convoyRoute === 0 ? "village road" : "oasis road")
+      : (G.convoyRoute === 0 ? "village road" : "southern road")) + ".");
   }
   if (k === "Tab") { e.preventDefault(); if (!G.endState) toggleScores(); }
   if (k === "Escape" || k === "KeyP") {
@@ -8090,6 +8807,25 @@ function syncToggles() {
   $("btnMute").textContent = settings.sound ? "🔊" : "🔇";
 }
 document.addEventListener("click", (e) => {
+  const mapBtn = e.target.closest("[data-map]");
+  if (mapBtn) {
+    settings.mapId = mapBtn.dataset.map;
+    setMap(settings.mapId);
+    saveSettings();
+    renderLobby();
+    return;
+  }
+  const mpMapBtn = e.target.closest("[data-mpmap]");
+  if (mpMapBtn) {
+    if (MP.role !== "host" || MP.phase === "match") return;
+    MP.settings.mapId = mpMapBtn.dataset.mpmap;
+    settings.mapId = MP.settings.mapId;
+    setMap(settings.mapId);
+    saveSettings();
+    mpHostSettingsChanged();
+    renderLobby();
+    return;
+  }
   const modeBtn = e.target.closest("[data-mode]");
   if (modeBtn) { settings.mode = modeBtn.dataset.mode; renderLobby(); return; }
   const tankBtn = e.target.closest("[data-tank]");
@@ -8372,6 +9108,7 @@ function drawHomeBackdrop(now) {
 
 /* ---------- boot ---------- */
 $("padPanelSlotLobby").appendChild($("padPanel"));
+setMap(settings.mapId);
 renderLobby();
 (function bootInvite() {
   MP.lastCode = (store.get("tank-last-room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -8427,12 +9164,49 @@ window.__tankTest = {
     padDetected: !!activePad, vibration: settings.vibration,
   }),
   setMode: (m) => { settings.mode = m; renderLobby(); },
+  setMap: (id) => { settings.mapId = id; setMap(id); saveSettings(); renderLobby(); return CURMAP.id; },
   map: {
-    obstacles: OBSTACLES, trees: TREES, coverSpots: COVER_SPOTS,
+    get obstacles() { return OBSTACLES; },
+    get trees() { return TREES; },
+    get coverSpots() { return COVER_SPOTS; },
+    get zones() { return ZONES; },
+    get roads() { return ROADS; },
     collideCircle, pointBlocked, clearSpawn, coverAt, lineOfSight, shellBlocked,
     showScreen, screen: () => currentScreen,
     playerHidden: () => !!(G.player && G.player.hidden),
-    teleportPlayer: (x, y) => { if (G.player) { G.player.x = x; G.player.y = y; G.player.speed = 0; } },
+    teleportPlayer: (x, y, hull) => { if (G.player) { G.player.x = x; G.player.y = y; G.player.speed = 0;
+      if (hull != null) { G.player.hull = hull; G.player.turret = hull; } } },
+    damageObstacleAt: (x, y, dmg) => {
+      let best = -1, bd = 1e9;
+      OBSTACLES.forEach((o, oi) => {
+        const d = Math.hypot(o.x + o.w / 2 - x, o.y + o.h / 2 - y);
+        if (d < bd) { bd = d; best = oi; }
+      });
+      if (best >= 0) damageObstacle(best, dmg == null ? 9999 : dmg, true, {});
+      return best >= 0 ? OBSTACLES[best].kind : null;
+    },
+    destroyedObstacles: () => [...G.destroyedObstacles].map((oi) => OBSTACLES[oi].kind),
+    obstacleHpAt: (x, y) => {
+      let best = -1, bd = 1e9;
+      OBSTACLES.forEach((o, oi) => {
+        const d = Math.hypot(o.x + o.w / 2 - x, o.y + o.h / 2 - y);
+        if (d < bd) { bd = d; best = oi; }
+      });
+      return best >= 0 ? (G.obstacleHp[best] == null ? OBSTACLE_HP[OBSTACLES[best].kind] : G.obstacleHp[best]) : null;
+    },
+    current: () => CURMAP.id,
+    list: () => Object.keys(MAPS),
+    setMap: (id) => { settings.mapId = id; setMap(id); saveSettings(); renderLobby(); return CURMAP.id; },
+    terrainFactor, onRoad, spawnPoint, extractFor,
+    weather: () => G.weather,
+    setWeather: (w) => { G.weather = w; G.weatherUntil = performance.now() + 600000; },
+    barrels: () => G.barrels.map((b) => ({ x: b.x, y: b.y, dead: b.dead })),
+    kits: () => G.kits.map((k) => ({ x: k.x, y: k.y })),
+    structures: () => G.structures.map((st) => ({ kind: st.kind, team: st.team, hp: st.hp, x: st.x, y: st.y })),
+    crates: () => G.crates.map((c) => ({ x: c.x, y: c.y, home: c.home, state: c.state })),
+    trucks: () => G.trucks.map((t) => ({ x: Math.round(t.x), y: Math.round(t.y), hp: Math.round(t.hp), done: t.done })),
+    playerPos: () => G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y), speed: Math.round(G.player.speed || 0) } : null,
+    botsPos: () => G.bots.map((b) => ({ name: b.name, team: b.team, x: Math.round(b.x), y: Math.round(b.y), hp: Math.round(b.hp), boss: !!b.boss })),
   },
   hurtPlayerForTest: (dmg, crit) => { if (G.player) { G.player.protectUntil = 0; hurtPlayer(dmg, G.enemy, !!crit); } },
   mp: {
@@ -8442,6 +9216,13 @@ window.__tankTest = {
     joinRoom: (code) => { $("mpJoinCode").value = code; mpJoinRoom(); },
     startMatch: () => mpHostStartMatch(false),
     leaveRoom: mpLeaveRoom,
+    applyLobby: (lobby) => mpApplyLobby(lobby),
+    debugHost: () => { /* simulated host room for UI verification without a live peer */
+      MP.active = true; MP.role = "host"; MP.code = "TESTX"; MP.myId = "host"; MP.phase = "lobby";
+      MP.players = [{ id: "host", name: settings.callsign || "Host", team: "blue",
+        tankId: settings.tankId, ready: true, host: true, ping: 0 }];
+      mpRenderRoom();
+    },
     setSettings: (patch) => { Object.assign(MP.settings, patch || {}); if (MP.role === "host") mpBroadcastLobby(); mpRenderRoom(); },
     setReady: (v) => { const me = mpLocalPlayer(); if (me) { me.ready = !!v; mpSyncLocalProfile(); } },
     getState: () => ({
