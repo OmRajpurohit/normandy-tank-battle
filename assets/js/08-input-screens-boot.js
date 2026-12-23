@@ -580,6 +580,39 @@ window.__tankTest = {
     botsPos: () => G.bots.map((b) => ({ name: b.name, team: b.team, x: Math.round(b.x), y: Math.round(b.y), hp: Math.round(b.hp), boss: !!b.boss })),
   },
   hurtPlayerForTest: (dmg, crit) => { if (G.player) { G.player.protectUntil = 0; hurtPlayer(dmg, G.enemy, !!crit); } },
+  tactical: {
+    routes: () => (CURMAP.routes || []).map((r) => ({ id: r.id, role: r.role, name: r.name, pts: r.pts })),
+    elevationAt, hullDownFactor, lineOfSight, separateTanks, pointBlocked,
+    glStats: () => GL3D.stats(),
+    setBot: (i, x, y, hull) => { const b = G.bots[i]; if (b) { b.x = x; b.y = y; if (hull != null) { b.hull = hull; b.turret = hull; } } },
+    setPlayer: (x, y, hull, speed) => { const pl = G.player; if (pl) { pl.x = x; pl.y = y; if (hull != null) { pl.hull = hull; pl.turret = hull; G.chaseAngle = hull; } if (speed != null) pl.speed = speed; } },
+    /* fast-forward a solo match, sampling engagement distances */
+    simulate: (seconds) => {
+      const dt = 1 / 30, steps = Math.round(seconds / dt);
+      let samples = 0, distSum = 0, close = 0, minDist = 1e9, overlaps = 0;
+      for (let i = 0; i < steps; i++) {
+        const now = performance.now() + i * dt * 1000;
+        updateBots(dt, now);
+        const ov = separateTanks([G.player, ...G.bots]);
+        if (ov > 2) overlaps++;
+        updateShells(dt);
+        if (i % 15 === 0) {
+          for (const b of G.bots) {
+            if (b.hp <= 0 || b.team === G.team) continue;
+            const d = dist2(b.x, b.y, G.player.x, G.player.y);
+            samples++; distSum += d; if (d < 180) close++;
+            if (d < minDist) minDist = d;
+          }
+        }
+        if (G.endState) break;
+      }
+      return { samples, avgEnemyDist: samples ? Math.round(distSum / samples) : null,
+        closeFrac: samples ? Math.round(close / samples * 1000) / 1000 : null,
+        minDist: Math.round(minDist), overlapFrames: overlaps,
+        playerHp: Math.round(G.player.hp), botsAlive: G.bots.filter((b) => b.hp > 0).length,
+        score: Object.assign({}, G.score) };
+    },
+  },
   mp: {
     createRoom: mpCreateRoom,
     inviteText: (code) => mpInviteText(code),

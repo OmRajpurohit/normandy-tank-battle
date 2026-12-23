@@ -80,12 +80,34 @@ const NORMANDY_OBSTACLES = [
   { x:1120, y:760, w:100, h:70, kind:"crater" },
   { x:420, y:960, w:170, h:34, kind:"trench" }, { x:1580, y:850, w:160, h:34, kind:"trench" },
   { x:980, y:1420, w:180, h:34, kind:"trench" }, { x:1020, y:415, w:150, h:34, kind:"trench" },
+  /* --- tactical layer: elevated hills (drive up, hull-down crest), embankments,
+     concrete barriers, anti-tank hedgehogs / dragon's teeth. Three routes:
+     north beach long-range lane, fortified village centre, south bocage flank,
+     cross-linked at x~650 / 1250 / 1850. Every blocker leaves a flank gap. --- */
+  { x:620, y:430, w:260, h:170, kind:"hill" }, { x:1520, y:1010, w:260, h:170, kind:"hill" },
+  { x:1080, y:560, w:240, h:140, kind:"hill" },
+  { x:880, y:760, w:150, h:26, kind:"embankment" }, { x:1360, y:880, w:150, h:26, kind:"embankment" },
+  { x:760, y:1080, w:26, h:140, kind:"embankment" }, { x:1620, y:740, w:26, h:140, kind:"embankment" },
+  { x:700, y:820, w:120, h:18, kind:"barrier" }, { x:1580, y:820, w:120, h:18, kind:"barrier" },
+  { x:1150, y:1010, w:18, h:120, kind:"barrier" }, { x:1150, y:500, w:120, h:18, kind:"barrier" },
+  { x:900, y:600, w:34, h:34, kind:"hedgehog" }, { x:1500, y:700, w:34, h:34, kind:"hedgehog" },
+  { x:600, y:950, w:34, h:34, kind:"hedgehog" }, { x:1800, y:950, w:34, h:34, kind:"hedgehog" },
+  { x:1050, y:1250, w:34, h:34, kind:"hedgehog" }, { x:1450, y:450, w:34, h:34, kind:"hedgehog" },
+  { x:420, y:660, w:90, h:24, kind:"teeth" }, { x:1900, y:1240, w:90, h:24, kind:"teeth" },
+  { x:2050, y:760, w:24, h:90, kind:"teeth" }, { x:300, y:1080, w:24, h:90, kind:"teeth" },
 ];
 /* solid = tanks cannot enter; crater/trench are enterable hiding pits */
 const SOLID_KINDS = new Set(["wall", "bunker", "house", "hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck",
-  "sandstone", "rock", "tower", "fueltank", "pipeline", "warehouse"]);
+  "sandstone", "rock", "tower", "fueltank", "pipeline", "warehouse", "barrier", "hedgehog", "teeth"]);
 const COVER_KINDS = new Set(["hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck", "crater", "trench",
-  "rock", "tower", "pipeline", "dune"]);
+  "rock", "tower", "pipeline", "dune", "hill", "embankment", "barrier", "hedgehog", "teeth"]);
+/* obstacle heights (world units): drive height-aware LOS, shell flight,
+   hull-down cover and the 3D renderer. Low cover (<28) hides the hull
+   but not the turret: sightlines pass, shells pass, damage is cut. */
+const OBSTACLE_HEIGHT = { house:95, sandstone:78, warehouse:72, tower:118, rock:92, bunker:42, wall:34,
+  ruin:52, hedge:30, haystack:36, wreck:28, fueltank:64, pipeline:18, stonewall:20, sandbag:14,
+  barrier:18, hedgehog:16, teeth:14, hill:26, embankment:12, dune:10, crater:-4, trench:-5 };
+const LOW_COVER = new Set(["barrier", "sandbag", "stonewall", "embankment", "hedgehog", "teeth", "pipeline"]);
 const NORMANDY_TREES = (() => {
   const trees = []; let s = 19440606;
   const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
@@ -110,7 +132,8 @@ const NORMANDY_TREES = (() => {
   return trees;
 })();
 const OBSTACLE_HP = { hedge:150, wall:520, bunker:950, house:680, sandbag:240, stonewall:420, ruin:560, haystack:90, wreck:700, crater:99999, trench:99999,
-  sandstone:620, rock:99999, tower:420, fueltank:120, pipeline:300, warehouse:760, dune:99999 };
+  sandstone:620, rock:99999, tower:420, fueltank:120, pipeline:300, warehouse:760, dune:99999,
+  hill:99999, embankment:99999, barrier:380, hedgehog:260, teeth:300 };
 const TREE_HP = 95;
 const NORMANDY_ZONES = [
   { id:"A", name:"Beachhead", x:700, y:470, r:115 },
@@ -229,6 +252,21 @@ const DESERT_OBSTACLES = [
   { x:90, y:1330, w:20, h:110, kind:"sandbag" },
   { x:90, y:1050, w:90, h:64, kind:"rock" },
   { x:430, y:1080, w:100, h:72, kind:"crater" },
+  /* --- tactical layer: rocky elevated plateaus (hull-down crests), embankments,
+     concrete barriers, hedgehogs / dragon's teeth at chokes (always flankable).
+     Routes: north canyon->base, fortified centre village->crossroads,
+     south open-desert flank; cross-links at village / crossroads / refinery. --- */
+  { x:980, y:1080, w:300, h:180, kind:"hill" }, { x:560, y:1160, w:240, h:160, kind:"hill" },
+  { x:1580, y:700, w:240, h:160, kind:"hill" }, { x:940, y:600, w:200, h:120, kind:"hill" },
+  { x:800, y:760, w:26, h:130, kind:"embankment" }, { x:1900, y:660, w:150, h:26, kind:"embankment" },
+  { x:1760, y:1080, w:26, h:140, kind:"embankment" }, { x:1120, y:560, w:140, h:26, kind:"embankment" },
+  { x:980, y:800, w:120, h:18, kind:"barrier" }, { x:1650, y:820, w:18, h:120, kind:"barrier" },
+  { x:380, y:1080, w:120, h:18, kind:"barrier" }, { x:2050, y:760, w:120, h:18, kind:"barrier" },
+  { x:780, y:800, w:34, h:34, kind:"hedgehog" }, { x:1960, y:640, w:34, h:34, kind:"hedgehog" },
+  { x:1820, y:1000, w:34, h:34, kind:"hedgehog" }, { x:1160, y:300, w:34, h:34, kind:"hedgehog" },
+  { x:1350, y:1280, w:34, h:34, kind:"hedgehog" }, { x:260, y:1080, w:34, h:34, kind:"hedgehog" },
+  { x:620, y:820, w:24, h:90, kind:"teeth" }, { x:1880, y:880, w:90, h:24, kind:"teeth" },
+  { x:1500, y:560, w:90, h:24, kind:"teeth" }, { x:900, y:1420, w:90, h:24, kind:"teeth" },
 ];
 const DESERT_PALMS = [
   [180,1160,22],[300,1060,19],[520,1160,21],[560,1240,18],[170,1470,20],[620,1470,19],[470,1470,18],[120,1280,19],
@@ -304,6 +342,11 @@ const MAPS = {
     ],
     shrinkCenter: [1200, 820],
     zoneLabels: [],
+    routes: [
+      { id:"north", name:"Beach lane", role:"open", pts:[[430,520],[750,515],[1200,600],[1550,560],[1950,820],[2060,1010]] },
+      { id:"centre", name:"Village road", role:"fortified", pts:[[430,620],[700,720],[1195,825],[1500,900],[1850,1180],[2060,1010]] },
+      { id:"south", name:"Bocage flank", role:"flank", pts:[[430,700],[520,1080],[900,1360],[1400,1300],[1850,1180],[2060,1010]] },
+    ],
   },
   desert: {
     id: "desert", name: "Operation: Desert Storm", icon: "🌵",
@@ -343,6 +386,11 @@ const MAPS = {
       { id:"C", name:"Canyon", x:1200, y:250 }, { id:"D", name:"Open Desert", x:1200, y:990 },
       { id:"E", name:"Refinery", x:2050, y:905 },
     ],
+    routes: [
+      { id:"north", name:"Canyon run", role:"flank", pts:[[320,1300],[450,820],[620,520],[1175,190],[1245,335],[1245,450],[1420,620],[2000,430]] },
+      { id:"centre", name:"Village road", role:"fortified", pts:[[320,1300],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[2000,560],[2000,430]] },
+      { id:"south", name:"Open desert", role:"open", pts:[[320,1300],[680,1240],[1060,1240],[1600,1300],[1900,1300],[2050,1240],[2000,760],[2000,430]] },
+    ],
   },
 };
 const mapById = (id) => MAPS[id] || MAPS.normandy;
@@ -374,6 +422,12 @@ function onRoad(x, y) {
     }
   }
   return false;
+}
+/* uphill slows, downhill helps — hills are positions, not free speed */
+function slopeFactor(x, y, hull) {
+  const ahead = elevationAt(x + Math.cos(hull) * 46, y + Math.sin(hull) * 46);
+  const here = elevationAt(x, y);
+  return clamp(1 - (ahead - here) * 0.012, 0.82, 1.08);
 }
 function terrainFactor(x, y) {
   if (CURMAP.sandSlow >= 1) return 1;
@@ -631,12 +685,14 @@ function clearSpawn(x, y, r) {
   }
   return { x: clamp(x, 80, WORLD.w - 80), y: clamp(y, CURMAP.coverMinY, WORLD.h - 80) };
 }
-function shellBlocked(x, y) {
+function shellBlocked(x, y, z) {
   if (x < 0 || y < 0 || x > WORLD.w || y > WORLD.h) return true;
+  const sz = z == null ? 27 : z;
   for (let oi = 0; oi < OBSTACLES.length; oi++) {
     if (G.destroyedObstacles.has(oi)) continue;
     const o = OBSTACLES[oi];
     if (!SOLID_KINDS.has(o.kind)) continue; /* shells fly over craters/trenches */
+    if ((OBSTACLE_HEIGHT[o.kind] || 30) <= sz - elevationAt(o.x + o.w / 2, o.y + o.h / 2)) continue;
     if (x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h) return true;
   }
   for (const st of G.structures) {
@@ -664,23 +720,98 @@ function segHitsRect(x1, y1, x2, y2, o) {
   }
   return t1 > 0.001 && t0 < 0.999;
 }
+/* segment vs rect: returns [t0,t1] overlap or null */
+function segRectT(x1, y1, x2, y2, o) {
+  const dx = x2 - x1, dy = y2 - y1;
+  let t0 = 0, t1 = 1;
+  if (Math.abs(dx) < 1e-9) { if (x1 < o.x || x1 > o.x + o.w) return null; }
+  else {
+    let ta = (o.x - x1) / dx, tb = (o.x + o.w - x1) / dx;
+    if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    if (t0 > t1) return null;
+  }
+  if (Math.abs(dy) < 1e-9) { if (y1 < o.y || y1 > o.y + o.h) return null; }
+  else {
+    let ta = (o.y - y1) / dy, tb = (o.y + o.h - y1) / dy;
+    if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    if (t0 > t1) return null;
+  }
+  return [t0, t1];
+}
+/* terrain elevation: hills/dunes/embankments raise you, pits lower you.
+   Gameplay is real: sightlines, shell flight, hull-down, speed, rendering. */
+function elevationAt(x, y) {
+  let e = 0;
+  for (let oi = 0; oi < OBSTACLES.length; oi++) {
+    const o = OBSTACLES[oi];
+    const h = OBSTACLE_HEIGHT[o.kind];
+    if (h == null || (o.kind !== "hill" && o.kind !== "dune" && o.kind !== "embankment" &&
+        o.kind !== "crater" && o.kind !== "trench")) continue;
+    if (x < o.x - 30 || x > o.x + o.w + 30 || y < o.y - 30 || y > o.y + o.h + 30) continue;
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    const nx = (x - cx) / (o.w / 2 + 26), ny = (y - cy) / (o.h / 2 + 26);
+    const q = nx * nx + ny * ny;
+    if (q >= 1) continue;
+    const fall = Math.cos(Math.sqrt(q) * Math.PI * 0.5);
+    const v = h * fall * fall;
+    if (h > 0) e = Math.max(e, v); else e = Math.min(e, v);
+  }
+  return e;
+}
+const eyeZ = (x, y) => elevationAt(x, y) + 27;
+/* hull-down: low cover or a crest between shooter and target hides the hull,
+   so a hit that lands does reduced damage (turret still exposed). */
+function hullDownFactor(tx, ty, fromX, fromY) {
+  if (fromX == null) return 1;
+  const d = dist2(tx, ty, fromX, fromY);
+  if (d < 90) return 1; /* point-blank: no hull-down benefit */
+  for (let oi = 0; oi < OBSTACLES.length; oi++) {
+    if (G.destroyedObstacles.has(oi)) continue;
+    const o = OBSTACLES[oi];
+    if (!LOW_COVER.has(o.kind) && o.kind !== "hedge" && o.kind !== "wreck") continue;
+    const t = segRectT(fromX, fromY, tx, ty, o);
+    if (t && t[1] > 0.45 && t[0] < 0.97) return 0.55;
+  }
+  /* crest: ground between rises well above the target */
+  const te = elevationAt(tx, ty);
+  for (const f of [0.72, 0.84, 0.93]) {
+    if (elevationAt(fromX + (tx - fromX) * f, fromY + (ty - fromY) * f) > te + 9) return 0.6;
+  }
+  if (te < -2.5) return 0.7; /* dug into a trench / crater */
+  return 1;
+}
 function lineOfSight(x1, y1, x2, y2, solid) {
-  /* trim both ends by a tank radius so hugging cover doesn't blind you */
+  /* trim both ends by a tank radius so hugging cover doesn't blind you.
+     Height-aware: elevated eyes see over low cover and hedges; a tank
+     in a pit behind a crest is genuinely out of sight. */
   const d = dist2(x1, y1, x2, y2);
   if (d < 70) return true;
   const ux = (x2 - x1) / d, uy = (y2 - y1) / d, trim = 34;
   const ax = x1 + ux * trim, ay = y1 + uy * trim;
   const bx = x2 - ux * trim, by = y2 - uy * trim;
+  const z1 = eyeZ(x1, y1), z2 = elevationAt(x2, y2) + 21;
+  const lineH = (t) => z1 + (z2 - z1) * t;
   for (let oi = 0; oi < OBSTACLES.length; oi++) {
     if (G.destroyedObstacles.has(oi)) continue;
     const o = OBSTACLES[oi];
     if (!SOLID_KINDS.has(o.kind)) continue;
-    if (segHitsRect(ax, ay, bx, by, o)) return false;
+    const h = OBSTACLE_HEIGHT[o.kind] || 30;
+    if (h < 26) continue; /* low cover hides hulls, not turrets */
+    const t = segRectT(ax, ay, bx, by, o);
+    if (t && h + elevationAt(o.x + o.w / 2, o.y + o.h / 2) > lineH((t[0] + t[1]) / 2)) return false;
+  }
+  /* crest masking: a hill between two low tanks blocks the shot */
+  if (d > 260) {
+    for (const f of [0.3, 0.45, 0.6, 0.75]) {
+      if (elevationAt(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f) + 4 > lineH(f)) return false;
+    }
   }
   for (const st of G.structures) {
     if (st.hp > 0 && segHitsRect(ax, ay, bx, by, st)) return false;
   }
-  /* tree canopies block sight (and shells hit trunks/canopy) */
+  /* tree canopies block sight unless you are well above them */
   for (let ti = 0; ti < TREES.length; ti++) {
     if (G.destroyedTrees.has(ti)) continue;
     const t = TREES[ti];
@@ -688,7 +819,7 @@ function lineOfSight(x1, y1, x2, y2, solid) {
     const len2 = vx * vx + vy * vy || 1;
     const tt = clamp(((t.x - ax) * vx + (t.y - ay) * vy) / len2, 0, 1);
     const px = ax + vx * tt, py = ay + vy * tt;
-    if (Math.hypot(t.x - px, t.y - py) < t.r * 0.72) return false;
+    if (Math.hypot(t.x - px, t.y - py) < t.r * 0.72 && lineH(tt) < 52) return false;
   }
   return true;
 }
@@ -700,7 +831,7 @@ function coverAt(x, y) {
       if (G.destroyedObstacles.has(oi)) continue;
       const o = OBSTACLES[oi];
       if (!COVER_KINDS.has(o.kind)) continue;
-      const pit = o.kind === "crater" || o.kind === "trench" || o.kind === "dune";
+      const pit = o.kind === "crater" || o.kind === "trench" || o.kind === "dune" || o.kind === "hill" || o.kind === "embankment";
       if ((pass === 0) !== pit) continue;
       const pad = pit ? 8 : 48;
       if (x >= o.x - pad && x <= o.x + o.w + pad && y >= o.y - pad && y <= o.y + o.h + pad) return o.kind;
@@ -725,7 +856,7 @@ function computeCoverSpots(map) {
   for (const o of map.obstacles) {
     if (!COVER_KINDS.has(o.kind)) continue;
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-    if (o.kind === "crater" || o.kind === "trench" || o.kind === "dune") spots.push({ x: cx, y: cy });
+    if (o.kind === "crater" || o.kind === "trench" || o.kind === "dune" || o.kind === "hill" || o.kind === "embankment") spots.push({ x: cx, y: cy });
     else if (o.kind === "hedge" && o.w < 60 && o.h > 60) continue; /* pocket arms */
     else {
       /* sit beside the cover on whichever side has the most clearance */
@@ -759,4 +890,155 @@ function nearestCoverSpot(x, y, maxD) {
     if (d < bestD && !pointBlocked(sp.x, sp.y, 26)) { bestD = d; best = sp; }
   }
   return best;
+}
+
+/* ================================================================
+   Tactical layer: tank-tank separation, route following, shared
+   AI combat positioning (solo + multiplayer AI use the same brain)
+   ================================================================ */
+const tankRadius = (e) => e.boss ? 74 : 27;
+const tankAlive = (e) => e && !e.dead && e.hp > 0;
+/* Positional separation with sliding: only the normal (overlap) axis is
+   corrected, tangential motion is untouched, so tanks scrape past each
+   other, turning stays responsive and reversing away always works.
+   Both tanks move (bosses are heavy), then obstacle collision re-runs
+   so separation can never shove a tank into a building. */
+function separateTanks(list) {
+  const alive = list.filter(tankAlive);
+  let maxOverlap = 0;
+  for (let iter = 0; iter < 4; iter++) {
+    let moved = false;
+    for (let i = 0; i < alive.length; i++) {
+      for (let j = i + 1; j < alive.length; j++) {
+        const a = alive[i], b = alive[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        const min = tankRadius(a) + tankRadius(b);
+        if (d >= min) continue;
+        if (d < 0.01) { const ang = (i * 2.4 + j * 1.7) % 6.283; dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
+        const overlap = min - d;
+        if (iter === 0) maxOverlap = Math.max(maxOverlap, overlap);
+        const ux = dx / d, uy = dy / d;
+        const ma = a.boss ? 0.18 : a.immovable ? 0 : 1;
+        const mb = b.boss ? 0.18 : b.immovable ? 0 : 1;
+        const tot = ma + mb || 1;
+        a.x -= ux * overlap * (ma / tot); a.y -= uy * overlap * (ma / tot);
+        b.x += ux * overlap * (mb / tot); b.y += uy * overlap * (mb / tot);
+        moved = true;
+        /* kill only the closing speed; reversing / sliding stays free */
+        for (const [e, sgn] of [[a, 1], [b, -1]]) {
+          if (e.speed > 0) {
+            const closing = Math.cos(e.hull) * ux * sgn + Math.sin(e.hull) * uy * sgn;
+            if (closing > 0.25) e.speed *= 1 - 0.55 * closing;
+          }
+        }
+      }
+    }
+    for (const e of alive) if (!e.immovable) collideCircle(e, e.boss ? 66 : 26);
+    if (!moved) break;
+  }
+  return maxOverlap;
+}
+/* route following: personalities pick a lane, waypoints keep them on it
+   until the objective / a close target takes over. Cross-links are the
+   shared waypoints, so switching lanes mid-map is always possible. */
+function routeForPersonality(bot) {
+  const routes = CURMAP.routes || [];
+  if (!routes.length) return null;
+  const want = bot.personality === "tactical" || bot.personality === "recon" ? "flank"
+    : bot.personality === "aggressive" ? "fortified"
+    : bot.personality === "sniper" ? "open" : "fortified";
+  return routes.find((r) => r.role === want) || routes[bot.seed > 5 ? 0 : routes.length - 1];
+}
+function routeGoal(bot, goal) {
+  const route = routeForPersonality(bot);
+  if (!route) return goal;
+  const pts = route.pts;
+  const key = route.id + ":" + Math.round(goal.x / 300) + "," + Math.round(goal.y / 300);
+  if (bot._routeKey !== key) {
+    bot._routeKey = key;
+    let best = 0, bestD = Infinity;
+    pts.forEach((pt, i) => { const d = dist2(bot.x, bot.y, pt[0], pt[1]); if (d < bestD) { bestD = d; best = i; } });
+    const endD = dist2(goal.x, goal.y, pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    const startD = dist2(goal.x, goal.y, pts[0][0], pts[0][1]);
+    bot._routeDir = endD <= startD ? 1 : -1;
+    bot._routeIdx = best;
+  }
+  let idx = clamp(bot._routeIdx, 0, pts.length - 1);
+  /* skip waypoints already passed / behind us */
+  for (let guard = 0; guard < pts.length; guard++) {
+    const pt = pts[idx];
+    const next = pts[idx + bot._routeDir];
+    if (dist2(bot.x, bot.y, pt[0], pt[1]) < 95 && next) idx += bot._routeDir;
+    else break;
+  }
+  bot._routeIdx = idx;
+  const pt = pts[idx];
+  if (dist2(bot.x, bot.y, goal.x, goal.y) < 300) return goal;
+  if (dist2(pt[0], pt[1], goal.x, goal.y) < 180) return goal;
+  return { x: pt[0], y: pt[1] };
+}
+const fightDistance = (bot) => bot.boss ? 360
+  : bot.personality === "sniper" ? 560
+  : bot.personality === "defensive" ? 470
+  : bot.personality === "tactical" ? 430
+  : bot.personality === "recon" ? 400
+  : bot.personality === "aggressive" ? 340 : 420;
+/* Shared combat positioning. Returns {x,y,reverse}:
+   - too close: back off (reversing, gun still on target) toward cover
+   - defensive/sniper in cover or on a hill: hold the position and shoot
+   - aggressive reloading in cover: pause, then push
+   - tactical: approach on a flank offset instead of head-on
+   - otherwise advance to preferred range, strafing between cover */
+function aiCombatGoal(bot, target, targetD, goal, dt, allies) {
+  const fightDist = fightDistance(bot);
+  let moveGoal = goal, reverse = false;
+  const hasLos = target && lineOfSight(bot.x, bot.y, target.x, target.y, false);
+  if (target && target.kind !== "structure") {
+    const inCover = !!coverAt(bot.x, bot.y) || elevationAt(bot.x, bot.y) > 9;
+    const flanked = Math.abs(angleDiff(bot.hull, Math.atan2(target.y - bot.y, target.x - bot.x))) > 2.0;
+    if (targetD < fightDist * 0.82 && !bot.boss) {
+      const away = Math.atan2(bot.y - target.y, bot.x - target.x);
+      const back = { x: bot.x + Math.cos(away) * 260, y: bot.y + Math.sin(away) * 260 };
+      const spot = nearestCoverSpot(back.x, back.y, 300);
+      moveGoal = spot && dist2(spot.x, spot.y, target.x, target.y) > targetD ? spot : back;
+      reverse = true;
+    } else if ((bot.personality === "defensive" || bot.personality === "sniper") &&
+        inCover && hasLos && targetD < fightDist * 1.4 && !(flanked && targetD < 320)) {
+      moveGoal = { x: bot.x, y: bot.y }; /* hold the hull-down position */
+    } else if (bot.personality === "aggressive" && inCover && hasLos &&
+        bot.reload > 1.1 && targetD > fightDist * 0.9 && targetD < fightDist * 1.5) {
+      moveGoal = { x: bot.x, y: bot.y }; /* cover stop while reloading */
+    } else if (targetD < fightDist * 1.22 && hasLos) {
+      const strafeA = Math.atan2(target.y - bot.y, target.x - bot.x) + Math.PI / 2 * bot.strafe;
+      moveGoal = { x: bot.x + Math.cos(strafeA) * 150, y: bot.y + Math.sin(strafeA) * 150 };
+      if (Math.random() < dt * 0.22) bot.strafe *= -1;
+    } else if (bot.personality === "tactical" || bot.personality === "recon") {
+      /* flank approach: offset perpendicular, then turn in */
+      const a = Math.atan2(target.y - bot.y, target.x - bot.x) + bot.strafe * 0.85;
+      moveGoal = { x: target.x - Math.cos(a) * fightDist * 0.95, y: target.y - Math.sin(a) * fightDist * 0.95 };
+      if (dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) > 520) moveGoal = routeGoal(bot, moveGoal);
+    } else {
+      moveGoal = { x: target.x, y: target.y };
+      if (targetD > 560) moveGoal = routeGoal(bot, moveGoal);
+    }
+    if (G.mode === "heist" && bot.carrying) { moveGoal = goal; reverse = false; }
+    if (G.mode === "domination" && dist2(bot.x, bot.y, goal.x, goal.y) > 150 && targetD > fightDist) {
+      moveGoal = routeGoal(bot, goal); reverse = false;
+    }
+  } else if (dist2(bot.x, bot.y, goal.x, goal.y) > 520 && !bot.boss) {
+    moveGoal = routeGoal(bot, goal);
+  }
+  /* don't cluster: keep spacing from allies */
+  if (allies) {
+    for (const other of allies) {
+      if (other === bot || !tankAlive(other)) continue;
+      const d = dist2(bot.x, bot.y, other.x, other.y);
+      if (d > 1 && d < 105) {
+        moveGoal = { x: moveGoal.x + (bot.x - other.x) / d * 90, y: moveGoal.y + (bot.y - other.y) / d * 90 };
+      }
+    }
+  }
+  moveGoal.reverse = reverse;
+  return moveGoal;
 }

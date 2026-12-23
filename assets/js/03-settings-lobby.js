@@ -16,22 +16,23 @@ const settings = {
   volAmbient: clamp(parseInt(store.get("tank-vol-ambient") || "70", 10) || 0, 0, 100),
 };
 /* graphics quality: Auto watches frame time and steps down/up */
-const Q = { level: 2, ema: 16.7, slowMs: 0, fastMs: 0, fps: 60 };
+const Q = { level: (window.innerWidth < 820 || (window.matchMedia && matchMedia("(pointer: coarse)").matches)) ? 1 : 2,
+  ema: 16.7, slowMs: 0, fastMs: 0, fps: 60 };
 function qualityLevel() { return settings.quality === "low" ? 0 : settings.quality === "high" ? 2 : Q.level; }
 function qualityDpr() {
   const d = window.devicePixelRatio || 1;
-  return Math.min(qualityLevel() === 2 ? 1.5 : qualityLevel() === 1 ? 1.25 : 1, d);
+  return Math.min(qualityLevel() === 2 ? 1.35 : qualityLevel() === 1 ? 1.1 : 0.75, d);
 }
 function particleBudget() { return qualityLevel() === 2 ? 460 : qualityLevel() === 1 ? 280 : 150; }
 function qualityTick(dtMs) {
   Q.ema += (dtMs - Q.ema) * 0.05;
   Q.fps = Q.ema > 0 ? 1000 / Q.ema : 60;
   if (settings.quality !== "auto") return;
-  if (Q.ema > 23) { Q.slowMs += dtMs; Q.fastMs = 0; }
-  else if (Q.ema < 13.5) { Q.fastMs += dtMs; Q.slowMs = 0; }
+  if (Q.ema > 21) { Q.slowMs += dtMs; Q.fastMs = 0; }
+  else if (Q.ema < 12.8) { Q.fastMs += dtMs; Q.slowMs = 0; }
   else { Q.slowMs = 0; Q.fastMs = 0; }
-  if (Q.slowMs > 1600 && Q.level > 0) { Q.level--; Q.slowMs = 0; resizeCanvas(); }
-  else if (Q.fastMs > 9000 && Q.level < 2) { Q.level++; Q.fastMs = 0; resizeCanvas(); }
+  if (Q.slowMs > 1100 && Q.level > 0) { Q.level--; Q.slowMs = 0; resizeCanvas(); }
+  else if (Q.fastMs > 11000 && Q.level < 2) { Q.level++; Q.fastMs = 0; resizeCanvas(); }
 }
 function saveSettings() {
   store.set("tank-map", settings.mapId);
@@ -418,8 +419,6 @@ function renderProfile() {
 /* ---------- standalone download (this very file) ---------- */
 async function downloadStandalone() {
   try {
-    // Repo build is split into files: fetch + inline CSS/JS so the
-    // downloaded copy is still one self-contained HTML file.
     const clone = document.documentElement.cloneNode(true);
     const inline = async (el, attr, tag) => {
       const href = el.getAttribute(attr);

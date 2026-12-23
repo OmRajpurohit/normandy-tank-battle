@@ -63,7 +63,7 @@ function drawMinimap(now) {
       : o.kind === "haystack" ? "#c9a84c"
       : o.kind === "sandbag" ? "#a08c5e"
       : o.kind === "wreck" ? "#3a3a36"
-      : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
+      : o.kind === "hill" ? (DESERT ? "#e8c992" : "#7d8f4e") : o.kind === "embankment" ? "#8a7a52" : o.kind === "barrier" ? "#b9b9ae" : o.kind === "hedgehog" || o.kind === "teeth" ? "#6e6e66" : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
     g.fillStyle = "rgba(40,34,22,0.3)";
     g.fillRect(o.x * sx + 1, o.y * sy + 1.2, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
     g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#c9b896"
@@ -78,7 +78,7 @@ function drawMinimap(now) {
       : o.kind === "haystack" ? "#c9a84c"
       : o.kind === "sandbag" ? "#a08c5e"
       : o.kind === "wreck" ? "#3a3a36"
-      : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
+      : o.kind === "hill" ? (DESERT ? "#e8c992" : "#7d8f4e") : o.kind === "embankment" ? "#8a7a52" : o.kind === "barrier" ? "#b9b9ae" : o.kind === "hedgehog" || o.kind === "teeth" ? "#6e6e66" : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
     g.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
     if (o.kind === "house") {
       g.fillStyle = "rgba(150,80,60,0.9)";
@@ -172,7 +172,18 @@ function drawMinimap(now) {
     g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -4.5); g.lineTo(-5, 4.5); g.closePath(); g.fill();
     g.restore();
   }
-  g.fillStyle = "rgba(242,234,210,0.92)"; g.font = "800 10px system-ui, sans-serif"; g.textAlign = "center";
+  /* reference-style coordinate grid */
+  g.strokeStyle = "rgba(30,26,18,0.34)"; g.lineWidth = 1;
+  g.beginPath();
+  for (let i = 1; i < 10; i++) { g.moveTo(W * i / 10, 0); g.lineTo(W * i / 10, H); }
+  for (let i = 1; i < 8; i++) { g.moveTo(0, H * i / 8); g.lineTo(W, H * i / 8); }
+  g.stroke();
+  g.fillStyle = "rgba(242,234,210,0.95)"; g.font = "800 9px system-ui, sans-serif"; g.textAlign = "center";
+  for (let i = 0; i < 10; i++) g.fillText(String(i), W * (i + 0.5) / 10, 10);
+  g.textAlign = "left";
+  for (let i = 0; i < 8; i++) g.fillText("ABCDEFGH"[i], 3, H * (i + 0.5) / 8 + 3);
+  g.textAlign = "center";
+  g.fillStyle = "rgba(242,234,210,0.92)"; g.font = "800 10px system-ui, sans-serif";
   g.fillText("N", W - 10, 12);
   g.strokeStyle = "rgba(242,234,210,0.5)"; g.lineWidth = 1;
   g.strokeRect(0.5, 0.5, W - 1, H - 1);
@@ -193,7 +204,9 @@ function updateHud(force) {
   const p = G.player;
   if (!p) return;
   $("hudObjective").textContent = objectiveLine();
-  $("hudScore").textContent = scoreLine();
+  const clockS = G.matchStartedAt ? Math.max(0, Math.floor((now - G.matchStartedAt) / 1000)) : 0;
+  $("hudScore").textContent = scoreLine() + "  ·  ⏱ " +
+    Math.floor(clockS / 60) + ":" + String(clockS % 60).padStart(2, "0");
   $("hudWeather").textContent = weatherLabel(G.weather) +
     (CURMAP.id === "desert" && !p.dead && terrainFactor(p.x, p.y) < 1 ? " · 🏜 sand — roads are faster" : "") +
     (MP.active
@@ -218,14 +231,18 @@ function updateHud(force) {
     : frac > 0.22 ? "linear-gradient(90deg,#c47a1e,#e8a33d)" : "linear-gradient(90deg,#a32e22,#d64541)";
   const shield = Math.max(0, (p.protectUntil - now) / 1000);
   $("hpText").textContent = p.dead ? "💥 Knocked out — respawn " + Math.max(0, Math.ceil(p.respawnIn)) + "s"
-    : "❤ " + Math.max(0, Math.round(p.hp)) + " / " + p.maxHp + " HP" +
+    : "Armor  " + Math.max(0, Math.round(p.hp)) + " / " + p.maxHp +
       (shield > 0 ? " · 🛡 shield " + shield.toFixed(1) + "s" : "") +
       " · kills " + G.matchKills;
   $("reloadFill").style.width = Math.round((1 - p.reload / RELOAD_SECONDS) * 100) + "%";
-  const ammoHtml = ["ap","he","smoke"].map((a) =>
-    '<span class="' + (G.ammoType === a ? "sel" : "") + '">' + a.toUpperCase() + " " + G.ammo[a] + "</span>").join(" · ");
-  $("hudAmmo").innerHTML = ammoHtml + " · 💣 mines " + G.mineCount +
-    (p.reload > 0 ? ' · <span style="color:#ffb45a">reloading ' + p.reload.toFixed(1) + "s</span>" : ' · <span style="color:#b7dd8f">gun ready</span>');
+  const ammoHtml = ["ap","he","smoke"].map((a, i) =>
+    '<span class="ammoslot' + (G.ammoType === a ? " sel" : "") + '"><span class="akey">' +
+    (i + 1) + " · " + a.toUpperCase() + '</span><span class="acount">' + G.ammo[a] + "</span></span>").join("");
+  $("hudAmmo").innerHTML = ammoHtml +
+    '<span class="ammoslot"><span class="akey">💣 MINE</span><span class="acount">' + G.mineCount + "</span></span>" +
+    '<span class="ammoslot"><span class="akey">GUN</span><span class="acount" style="font-size:13px;color:' +
+    (p.reload > 0 ? "#ffb45a" : "#b7dd8f") + '">' +
+    (p.reload > 0 ? p.reload.toFixed(1) + "s" : "READY") + "</span></span>";
   let kitHint = "";
   if (!p.dead && p.hp < p.maxHp && G.kits.length) {
     let best = null, bestD = 900;
@@ -398,6 +415,8 @@ function frame() {
     } else if (playing) {
       updatePlayer(dt, now, inp);
       updateBots(dt, now);
+      separateTanks([G.player, ...G.bots,
+        ...G.trucks.filter((t) => t.hp > 0).map((t) => Object.assign(t, { immovable: true, hp: t.hp }))]);
       updateShells(dt);
       updateMode(dt, now);
       /* track marks + dust */

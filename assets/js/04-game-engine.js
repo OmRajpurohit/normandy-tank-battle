@@ -24,7 +24,7 @@ const G = {
   wave: 0, waveQueue: 0, waveBreakUntil: 0, survivalKills: 0, bossLives: 3,
   convoyRoute: 0, ambushAt: 0, feed: [], feedId: 0,
   matchKills: 0, matchDestroyed: 0, rearCrits: 0, xpEarned: 0, deaths: 0,
-  chaseAngle: 0, aimDist: 430, lockTarget: null, lockId: null, rangeOverrideUntil: 0,
+  chaseAngle: 0, aimDist: 430, lockTarget: null, lockId: null, rangeOverrideUntil: 0, matchStartedAt: 0,
   hitMarkerUntil: 0, hitMarkerKill: false, markTimer: 0, hudTimer: 0, repairChannel: 0,
   cam: { x:0, y:0, z:160, angle:0, pitch:0.45, focal:600 },
   size: { w: 960, h: 600 },
@@ -587,6 +587,7 @@ function initMatch() {
   G.radarOutUntil = 0; G.eventAt = now + 45000; G.banner = null;
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0; G.xpEarned = 0; G.deaths = 0;
   G.squadCmd = "attack"; G.lockId = null; G.lockTarget = null; G.aimDist = 430;
+  G.matchStartedAt = now;
   const sp = spawnPoint(G.team, 1);
   const hull = spawnHull(G.team);
   G.player = {
@@ -627,6 +628,7 @@ function startBattle() {
   $("padPanelSlotPause").appendChild($("padPanel"));
   $("touchUI").classList.toggle("on", isTouch());
   resizeCanvas();
+  GL3D.resetCamera();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   AU.prevX = G.player.x; AU.prevY = G.player.y; AU.prevReload = 0;
   sfx.beep(false);
@@ -1000,7 +1002,8 @@ function findAssist(refAngle, cone, now) {
   if (!settings.aimAssist) return null;
   const p = G.player;
   let best = null, bestScore = Infinity;
-  const assistRange = G.weather === "sandstorm" ? 470 : G.weather === "fog" ? 560 : G.weather === "rain" ? 760 : G.weather === "dust" ? 700 : 900;
+  const assistRange = (G.weather === "sandstorm" ? 470 : G.weather === "fog" ? 560 : G.weather === "rain" ? 760 : G.weather === "dust" ? 700 : 900)
+    + Math.max(0, elevationAt(p.x, p.y)) * 7; /* high ground: longer lock range */
   for (const b of G.bots) {
     if (b.hp <= 0) continue;
     if (mpAllyView(b)) continue;
@@ -1039,7 +1042,7 @@ function updatePlayer(dt, now, inp) {
   const padFire = inp ? inp.fire : false, padBoost = inp ? inp.boost : false;
   const boost = (keys.has("ShiftLeft") || keys.has("ShiftRight") || padBoost ? 1.35 : 1)
     * engineMult() * (G.playerCarrying ? 0.82 : 1) * (G.weather === "rain" ? 0.94 : 1)
-    * terrainFactor(p.x, p.y);
+    * terrainFactor(p.x, p.y) * slopeFactor(p.x, p.y, p.hull);
   if (joy.active && Math.hypot(joy.x, joy.y) > 0.12) {
     const want = G.chaseAngle + Math.atan2(joy.x, -joy.y);
     p.hull = angleLerp(p.hull, want, dt * tank.turn * 2.2);
@@ -1057,14 +1060,7 @@ function updatePlayer(dt, now, inp) {
     p.x += Math.cos(p.hull) * p.speed * dt;
     p.y += Math.sin(p.hull) * p.speed * dt;
   }
-  collideCircle(p, 26);
-  for (const b of G.bots) {
-    if (b.hp <= 0) continue;
-    const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy);
-    const min = b.boss ? 95 : 46;
-    if (d > 0.1 && d < min) { p.x = b.x + (dx / d) * min; p.y = b.y + (dy / d) * min; }
-  }
-  collideCircle(p, 26); /* separation must never shove you into a building */
+  collideCircle(p, 26); /* tank-tank separation runs after all movement */
   /* turret aim with strong assist */
   const settleRange = (dist) => {
     if (now < G.rangeOverrideUntil) return;
@@ -1149,7 +1145,7 @@ function updatePlayer(dt, now, inp) {
     G.shells.push({
       x: tipX, y: tipY, vx: Math.cos(p.turret) * tank.shellSpeed, vy: Math.sin(p.turret) * tank.shellSpeed,
       team: G.team, damage: tank.damage * dmgMult * weaponMult(), owner: "player", life: 1.8,
-      ammo: G.ammoType, fromX: p.x, fromY: p.y,
+      ammo: G.ammoType, fromX: p.x, fromY: p.y, z: eyeZ(p.x, p.y),
     });
     p.shake = Math.min(8, p.shake + (REDUCED_MOTION ? 0.8 : 3));
     p.recoilAt = now;
@@ -1181,8 +1177,9 @@ function hostileTo(bot, otherTeam, otherId) {
 }
 function updateBots(dt, now) {
   const p = G.player;
-  const detectRange = G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
+  const detectBase = G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
   for (const bot of G.bots) {
+    const detectRange = detectBase + Math.max(0, elevationAt(bot.x, bot.y)) * 9; /* high ground sees farther */
     if (bot.hp <= 0) {
       const noRespawn = G.mode === "lts" || bot.boss ||
         (G.mode === "survival" && bot.team === G.enemy) ||
@@ -1309,23 +1306,8 @@ function updateBots(dt, now) {
       if (spot) goal = spot;
     }
     if (!goal) goal = { x: 1200, y: 820 };
-    /* combat positioning: keep preferred range from target */
-    let moveGoal = goal;
-    if (target && target.kind !== "structure") {
-      const fightDist = bot.boss ? 330 : bot.personality === "sniper" ? 520 : bot.personality === "aggressive" ? 300 : 400;
-      if (targetD < fightDist * 0.72) {
-        const away = Math.atan2(bot.y - target.y, bot.x - target.x);
-        moveGoal = { x: bot.x + Math.cos(away) * 220, y: bot.y + Math.sin(away) * 220 };
-      } else if (targetD < fightDist * 1.25 && lineOfSight(bot.x, bot.y, target.x, target.y, false)) {
-        const strafeA = Math.atan2(target.y - bot.y, target.x - bot.x) + Math.PI / 2 * bot.strafe;
-        moveGoal = { x: bot.x + Math.cos(strafeA) * 160, y: bot.y + Math.sin(strafeA) * 160 };
-        if (Math.random() < dt * 0.25) bot.strafe *= -1;
-      } else {
-        moveGoal = { x: target.x, y: target.y };
-        if (G.mode === "heist" && bot.carrying) moveGoal = goal;
-        if (G.mode === "domination" && dist2(bot.x, bot.y, goal.x, goal.y) > 130) moveGoal = goal;
-      }
-    }
+    /* combat positioning: routes, preferred range, hull-down holds */
+    let moveGoal = aiCombatGoal(bot, target, targetD, goal, dt, G.bots);
     /* steering with obstacle + mine avoidance */
     let want = Math.atan2(moveGoal.y - bot.y, moveGoal.x - bot.x);
     const aheadX = bot.x + Math.cos(want) * 78, aheadY = bot.y + Math.sin(want) * 78;
@@ -1358,22 +1340,16 @@ function updateBots(dt, now) {
       * (G.weather === "rain" ? 0.94 : 1) * terrainFactor(bot.x, bot.y)
       * (bot.boss && bot.phase === 3 ? 1.3 : 1);
     const atGoal = dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) < 46;
-    const sp = atGoal ? 0 : bot.def.speed * 0.82 * speedMult * align;
+    let sp = atGoal ? 0 : bot.def.speed * 0.82 * speedMult * align * slopeFactor(bot.x, bot.y, bot.hull);
+    if (moveGoal.reverse && target) {
+      /* back away gun-first instead of turning tail */
+      const faceWant = Math.atan2(target.y - bot.y, target.x - bot.x);
+      bot.hull += clamp(angleDiff(bot.hull, faceWant), -turnStep, turnStep);
+      sp = atGoal ? 0 : -bot.def.speed * 0.5 * speedMult;
+    }
     const prevX = bot.x, prevY = bot.y;
     bot.x += Math.cos(bot.hull) * sp * dt;
     bot.y += Math.sin(bot.hull) * sp * dt;
-    collideCircle(bot, bot.boss ? 66 : 26);
-    for (const other of G.bots) {
-      if (other === bot || other.hp <= 0) continue;
-      const dx = bot.x - other.x, dy = bot.y - other.y, d = Math.hypot(dx, dy);
-      const min = (bot.boss || other.boss) ? 95 : 48;
-      if (d > 0.1 && d < min) { bot.x = other.x + (dx / d) * min; bot.y = other.y + (dy / d) * min; }
-    }
-    if (!p.dead) {
-      const dx = bot.x - p.x, dy = bot.y - p.y, d = Math.hypot(dx, dy);
-      const min = bot.boss ? 95 : 48;
-      if (d > 0.1 && d < min) { bot.x = p.x + (dx / d) * min; bot.y = p.y + (dy / d) * min; }
-    }
     collideCircle(bot, bot.boss ? 66 : 26);
     bot.vx = dt > 0 ? (bot.x - prevX) / dt : 0;
     bot.vy = dt > 0 ? (bot.y - prevY) / dt : 0;
@@ -1397,7 +1373,7 @@ function updateBots(dt, now) {
       const wantTurret = Math.atan2(ty - bot.y, tx - bot.x) + aimErr;
       const tStep = bot.def.turretSpeed * dt * (bot.boss && bot.phase >= 2 ? 1.25 : 1);
       bot.turret += clamp(angleDiff(bot.turret, wantTurret), -tStep, tStep);
-      const range = bot.boss ? 780 : bot.personality === "sniper" ? 720 : 560;
+      const range = (bot.boss ? 780 : bot.personality === "sniper" ? 720 : 560) + Math.max(0, elevationAt(bot.x, bot.y)) * 7;
       const aligned = Math.abs(angleDiff(bot.turret, Math.atan2(target.y - bot.y, target.x - bot.x))) < 0.09;
       if (bot.reload <= 0 && targetD < range && aligned &&
           lineOfSight(bot.x, bot.y, target.x, target.y, false) && !inSmoke(bot.x, bot.y)) {
@@ -1420,7 +1396,7 @@ function updateBots(dt, now) {
             y: bot.y + Math.sin(a) * (bot.def.barrel * (bot.boss ? 1.4 : 1) + 16),
             vx: Math.cos(a) * bot.def.shellSpeed, vy: Math.sin(a) * bot.def.shellSpeed,
             team: bot.team, damage: dmg, owner: "bot", ownerId: bot.id, life: 1.8,
-            ammo: botAmmo, fromX: bot.x, fromY: bot.y,
+            ammo: botAmmo, fromX: bot.x, fromY: bot.y, z: eyeZ(bot.x, bot.y),
           });
         }
         bot.recoilAt = now;
@@ -1489,7 +1465,7 @@ function updateBots(dt, now) {
           x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44,
           vx: Math.cos(a) * 740, vy: Math.sin(a) * 740,
           team: st.team, damage: 78 * G.DIFF.dmg, owner: "bot", ownerId: st.id, life: 1.6,
-          ammo: "ap", fromX: cx, fromY: cy,
+          ammo: "ap", fromX: cx, fromY: cy, z: 34,
         });
       }
     }
@@ -1551,6 +1527,8 @@ function updateShells(dt) {
         if (G.destroyedObstacles.has(oi)) continue;
         const o = OBSTACLES[oi];
         if (!SOLID_KINDS.has(o.kind)) continue;
+        if ((OBSTACLE_HEIGHT[o.kind] || 30) + elevationAt(o.x + o.w / 2, o.y + o.h / 2) <= (sh.z || 27)) continue;
+        if ((OBSTACLE_HEIGHT[o.kind] || 30) + elevationAt(o.x + o.w / 2, o.y + o.h / 2) <= (sh.z || 27)) continue; /* flies over low cover */
         if (sh.x >= o.x && sh.x <= o.x + o.w && sh.y >= o.y && sh.y <= o.y + o.h) {
           if (sh.ammo !== "smoke") {
             const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "ap" ? 0.6 : 0;
@@ -1603,7 +1581,8 @@ function updateShells(dt) {
           if (performance.now() < bot.protectUntil) { shellImpact(sh, sh.x, sh.y); dead = true; break; }
           if (sh.ammo !== "smoke") {
             const dir = dirMult(bot.hull, bot.x, bot.y, sh.fromX, sh.fromY);
-            let dmg = effDamage(sh.damage * dir.mult, bot.def.armor);
+            const hd = hullDownFactor(bot.x, bot.y, sh.fromX, sh.fromY);
+            let dmg = effDamage(sh.damage * dir.mult * hd, bot.def.armor);
             if (sh.ammo === "ap") dmg *= 1.08;
             const weak = bot.boss && dir.zone === "rear";
             if (weak) dmg *= 2.2;
@@ -1612,7 +1591,7 @@ function updateShells(dt) {
             const killed = damageBot(bot, dmg, sh.owner === "player", sh.team);
             if (sh.owner === "player") {
               G.hitMarkerUntil = performance.now() + 350; G.hitMarkerKill = killed;
-              floatText(bot.x, bot.y - 34, "-" + Math.round(dmg) + (weak ? " WEAK POINT!" : dir.zone === "rear" ? " REAR CRIT!" : ""),
+              floatText(bot.x, bot.y - 34, "-" + Math.round(dmg) + (weak ? " WEAK POINT!" : dir.zone === "rear" ? " REAR CRIT!" : hd < 1 ? " hull-down" : ""),
                 weak || dir.zone === "rear" ? "#ff8a5c" : "#fff");
               if (dir.zone === "rear") {
                 G.rearCrits++;
@@ -1632,7 +1611,7 @@ function updateShells(dt) {
         if (performance.now() < p.protectUntil) { shellImpact(sh, sh.x, sh.y); dead = true; break; }
         if (sh.ammo !== "smoke") {
           const dir = dirMult(p.hull, p.x, p.y, sh.fromX, sh.fromY);
-          let dmg = effDamage(sh.damage * dir.mult, G.tank.armor);
+          let dmg = effDamage(sh.damage * dir.mult * hullDownFactor(p.x, p.y, sh.fromX, sh.fromY), G.tank.armor);
           if (sh.ammo === "ap") dmg *= 1.08;
           hurtPlayer(dmg, sh.team, dir.zone === "rear", sh.fromX, sh.fromY);
         }
