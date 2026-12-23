@@ -127,10 +127,47 @@ function drawMinimap(now) {
     g.fillStyle = TEAM_COLORS[st.team];
     g.fillRect(st.x * sx, st.y * sy, Math.max(3, st.w * sx), Math.max(3, st.h * sy));
   }
+  for (const r of G.kitRespawns || []) {
+    /* respawn ghost: hollow ring + countdown arc */
+    const prog = clamp(1 - (r.at - now) / Math.max(1, r.at - (r.from || r.at - 14000)), 0, 1);
+    g.strokeStyle = "rgba(127,224,110,0.55)"; g.lineWidth = 1.6;
+    g.beginPath(); g.arc(r.x * sx, r.y * sy, 6, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = "#8fe063"; g.lineWidth = 2.2;
+    g.beginPath(); g.arc(r.x * sx, r.y * sy, 6, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); g.stroke();
+  }
   for (const k of G.kits) {
-    g.fillStyle = "#7fbf3f";
-    g.fillRect(k.x * sx - 3, k.y * sy - 1.2, 6, 2.4);
-    g.fillRect(k.x * sx - 1.2, k.y * sy - 3, 2.4, 6);
+    /* repair station: white-outlined green cross with pulse ring */
+    const pulse = 0.5 + 0.5 * Math.sin(now / 380 + k.x);
+    g.strokeStyle = "rgba(143,224,99," + (0.45 + 0.4 * pulse) + ")"; g.lineWidth = 1.8;
+    g.beginPath(); g.arc(k.x * sx, k.y * sy, 7 + pulse * 2.4, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "#ffffff";
+    g.fillRect(k.x * sx - 4.6, k.y * sy - 1.9, 9.2, 3.8);
+    g.fillRect(k.x * sx - 1.9, k.y * sy - 4.6, 3.8, 9.2);
+    g.fillStyle = "#4da832";
+    g.fillRect(k.x * sx - 3.8, k.y * sy - 1.3, 7.6, 2.6);
+    g.fillRect(k.x * sx - 1.3, k.y * sy - 3.8, 2.6, 7.6);
+  }
+  /* landmines: friendly green dot+ring, spotted hostile red diamond */
+  {
+    const pp = G.player;
+    for (const m of G.mines) {
+      const friendly = mineFriendly(m);
+      if (!friendly && (!pp || dist2(pp.x, pp.y, m.x, m.y) > MINE_SPOT_R)) continue;
+      const mx = m.x * sx, my = m.y * sy;
+      if (friendly) {
+        g.strokeStyle = "rgba(143,224,99,0.9)"; g.lineWidth = 1.4;
+        g.beginPath(); g.arc(mx, my, 3.6, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = "#8fe063";
+        g.beginPath(); g.arc(mx, my, 1.9, 0, Math.PI * 2); g.fill();
+      } else {
+        const blink = Math.sin(now / 220) > -0.2;
+        g.save(); g.translate(mx, my); g.rotate(Math.PI / 4);
+        g.fillStyle = blink ? "#ff5040" : "#c2452e";
+        g.fillRect(-3.4, -3.4, 6.8, 6.8);
+        g.strokeStyle = "#fff"; g.lineWidth = 1.1; g.strokeRect(-3.4, -3.4, 6.8, 6.8);
+        g.restore();
+      }
+    }
   }
   for (const d of G.supplyDrops) {
     g.fillStyle = "#ffb45a";
@@ -226,6 +263,7 @@ function updateHud(force) {
   $("hudBoss").style.display = boss && boss.hp > 0 ? "block" : "none";
   if (boss) $("bossFill").style.width = Math.round(clamp(boss.hp / boss.maxHp, 0, 1) * 100) + "%";
   const frac = clamp(p.hp / p.maxHp, 0, 1);
+  $("hpBar").classList.toggle("healing", !!p.healOver && !p.dead);
   $("hpFill").style.width = Math.round(frac * 100) + "%";
   $("hpFill").style.background = frac > 0.45 ? "linear-gradient(90deg,#5d8a2e,#7fbf3f)"
     : frac > 0.22 ? "linear-gradient(90deg,#c47a1e,#e8a33d)" : "linear-gradient(90deg,#a32e22,#d64541)";
@@ -238,26 +276,56 @@ function updateHud(force) {
   const ammoHtml = ["ap","he","smoke"].map((a, i) =>
     '<span class="ammoslot' + (G.ammoType === a ? " sel" : "") + '"><span class="akey">' +
     (i + 1) + " · " + a.toUpperCase() + '</span><span class="acount">' + G.ammo[a] + "</span></span>").join("");
+  const minePips = "●".repeat(Math.min(5, Math.max(0, G.mineCount))) +
+    "○".repeat(Math.max(0, 5 - G.mineCount));
   $("hudAmmo").innerHTML = ammoHtml +
-    '<span class="ammoslot"><span class="akey">💣 MINE</span><span class="acount">' + G.mineCount + "</span></span>" +
+    '<span class="ammoslot mineslot' + (G.mineCount <= 0 ? " empty" : "") +
+    '"><span class="akey">F · 💣 MINE</span><span class="acount">' + G.mineCount +
+    '</span><span class="pips">' + minePips + "</span></span>" +
     '<span class="ammoslot"><span class="akey">GUN</span><span class="acount" style="font-size:13px;color:' +
     (p.reload > 0 ? "#ffb45a" : "#b7dd8f") + '">' +
     (p.reload > 0 ? p.reload.toFixed(1) + "s" : "READY") + "</span></span>";
+  const arrows = ["↑","↗","→","↘","↓","↙","←","↖"];
+  const arrowTo = (x, y) => arrows[((Math.round(
+    angleDiff(G.chaseAngle, Math.atan2(y - p.y, x - p.x)) / (Math.PI / 4)) % 8) + 8) % 8];
+  /* hostile landmine proximity warning */
+  const mineWarn = $("mineWarn");
+  let nearestMine = null, nearestMineD = 275;
+  if (!p.dead) {
+    for (const m of G.mines) {
+      if (mineFriendly(m)) continue;
+      const d = dist2(p.x, p.y, m.x, m.y);
+      if (d < nearestMineD) { nearestMineD = d; nearestMine = m; }
+    }
+  }
+  if (nearestMine) {
+    mineWarn.textContent = "⚠ LANDMINE " + arrowTo(nearestMine.x, nearestMine.y) + " " +
+      Math.max(1, Math.round(nearestMineD / 10)) + " m";
+    mineWarn.className = "on" + (nearestMineD < 145 ? " close" : "");
+  } else mineWarn.className = "";
+  const btnMine = $("btnMine");
+  if (btnMine) btnMine.textContent = "MINE ×" + G.mineCount;
   let kitHint = "";
-  if (!p.dead && p.hp < p.maxHp && G.kits.length) {
-    let best = null, bestD = 900;
+  if (!p.dead && p.healOver) {
+    kitHint = "✚ REPAIRING — HP refilling…";
+  } else if (!p.dead && p.hp < p.maxHp) {
+    let best = null, bestD = 1450;
     for (const k of G.kits) {
       const d = dist2(p.x, p.y, k.x, k.y);
       if (d < bestD) { bestD = d; best = k; }
     }
     if (best) {
-      const rel = angleDiff(G.chaseAngle, Math.atan2(best.y - p.y, best.x - p.x));
-      const arrows = ["↑","↗","→","↘","↓","↙","←","↖"];
-      kitHint = "✚ Repair kit " + arrows[((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8] +
-        " " + Math.round(bestD / 10) + " m — drive over it to refill HP";
+      kitHint = "✚ Repair station " + arrowTo(best.x, best.y) + " " +
+        Math.round(bestD / 10) + " m — drive over it to refill HP";
+    } else if ((G.kitRespawns || []).length) {
+      const next = G.kitRespawns.slice().sort((a, b) => a.at - b.at)[0];
+      kitHint = "✚ Next repair station " + arrowTo(next.x, next.y) + " " +
+        Math.round(dist2(p.x, p.y, next.x, next.y) / 10) + " m · ready in " +
+        Math.max(1, Math.ceil((next.at - now) / 1000)) + "s";
     }
   }
   $("kitHint").textContent = kitHint;
+  $("kitHint").classList.toggle("healing", !!p.healOver && !p.dead);
   const playerHidden = !p.dead && (p.hidden ||
     (Math.abs(p.speed || 0) < 30 && now - (p.lastFiredAt || 0) > 2500 && !!coverAt(p.x, p.y)));
   $("hudHidden").classList.toggle("on", !!playerHidden);
@@ -308,39 +376,63 @@ function showEnd() {
   $("endOverlay").classList.add("on");
   menuNav.idx = -1;
 }
-/* dust kicked from tracks + exhaust puffs (solo + multiplayer, local only) */
-function emitTrackDust() {
+/* Track marks + dust from the drive model (solo + multiplayer, local
+   only): marks are laid by distance travelled (and hull swing when
+   pivoting), darker/wider when the tracks scrub in a turn; dust is
+   kicked per track, proportional to that track's ground speed and
+   to pivot scrub even at a standstill. */
+function updateTrackFx(dt) {
   const p = G.player;
-  if (!p || qualityLevel() === 0) return;
+  if (!p) return;
+  const q = qualityLevel();
+  const mark = (e) => {
+    if (e._markX == null) { e._markX = e.x; e._markY = e.y; e._markHull = e.hull; return; }
+    const moved = Math.hypot(e.x - e._markX, e.y - e._markY);
+    const swung = Math.abs(angleDiff(e._markHull, e.hull));
+    if (moved > 23 || (swung > 0.34 && Math.abs(e.turnRate || 0) > 0.25)) {
+      const scrub = clamp(Math.abs(e.turnRate || 0) * 0.85 + Math.abs(e.latSlip || 0) / 90, 0, 1);
+      G.trackMarks.push({ x: e.x, y: e.y, angle: e.hull, life: 1, scrub });
+      e._markX = e.x; e._markY = e.y; e._markHull = e.hull;
+    }
+  };
+  if (!p.dead) mark(p);
+  for (const b of G.bots) if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 1000) mark(b);
+  if (G.trackMarks.length > 430) G.trackMarks.splice(0, G.trackMarks.length - 430);
+  for (const m of G.trackMarks) m.life -= dt * 0.045;
+  for (let i = G.trackMarks.length - 1; i >= 0; i--)
+    if (G.trackMarks[i].life <= 0) G.trackMarks.splice(i, 1);
+  if (q === 0) return;
+  G._dustT = (G._dustT || 0) - dt;
+  if (G._dustT > 0) return;
+  G._dustT = q >= 2 ? 0.055 : 0.11;
   const emit = (e, isPlayer) => {
-    const spd = e._spd || 0;
     const dead = isPlayer ? e.dead : e.hp <= 0;
     if (dead) return;
-    if (spd > 42) {
-      for (const sd of [-1, 1]) {
-        if (Math.random() < 0.25) continue;
-        const bx = e.x - Math.cos(e.hull) * 27 - Math.sin(e.hull) * sd * 17;
-        const by = e.y - Math.sin(e.hull) * 27 + Math.cos(e.hull) * sd * 17;
-        spawnP({ x: bx, y: by,
-          vx: -Math.cos(e.hull) * (18 + spd * 0.16) + (Math.random() - 0.5) * 22,
-          vy: -Math.sin(e.hull) * (18 + spd * 0.16) + (Math.random() - 0.5) * 22,
-          z: 6, vz: 13 + Math.random() * 16, life: 0,
-          maxLife: 0.75 + Math.random() * 0.65, size: 4.5 + Math.random() * 4.5,
-          kind: "dust", color: CURMAP.id === "desert" ? "rgba(216,178,120,0.52)"
-            : G.weather === "rain" ? "rgba(96,82,62,0.42)" : "rgba(178,160,118,0.44)" });
-      }
+    const fx = Math.cos(e.hull), fy = Math.sin(e.hull), rx = -fy, ry = fx;
+    const scrub = Math.abs(e.turnRate || 0);
+    for (const sd of [-1, 1]) {
+      const trackSpd = Math.abs(sd < 0 ? (e.trackL || 0) : (e.trackR || 0));
+      const intensity = clamp((trackSpd - 26) / 150, 0, 1) + clamp(scrub - 0.3, 0, 0.8) * 0.75;
+      if (intensity <= 0.03 || Math.random() > intensity) continue;
+      const bx = e.x - fx * 27 + rx * sd * 17, by = e.y - fy * 27 + ry * sd * 17;
+      spawnP({ x: bx, y: by,
+        vx: -fx * (14 + trackSpd * 0.18) + rx * sd * scrub * 34 + (Math.random() - 0.5) * 20,
+        vy: -fy * (14 + trackSpd * 0.18) + ry * sd * scrub * 34 + (Math.random() - 0.5) * 20,
+        z: 5, vz: 12 + Math.random() * 18 + scrub * 14, life: 0,
+        maxLife: 0.7 + Math.random() * 0.7, size: 4.5 + Math.random() * 5 + scrub * 2,
+        kind: "dust", color: CURMAP.id === "desert" ? "rgba(216,178,120,0.52)"
+          : G.weather === "rain" ? "rgba(96,82,62,0.42)" : "rgba(178,160,118,0.44)" });
     }
-    if (Math.random() < (spd > 25 ? 0.75 : 0.3)) {
-      spawnP({ x: e.x - Math.cos(e.hull) * 31, y: e.y - Math.sin(e.hull) * 31,
-        vx: -Math.cos(e.hull) * 26 + 7, vy: -Math.sin(e.hull) * 26 - 4,
+    const load = Math.abs(e.throttle || 0) * 0.6 + clamp(Math.abs(e.speed || 0) / 160, 0, 0.5);
+    if (Math.random() < 0.25 + load * 0.65) {
+      spawnP({ x: e.x - fx * 31, y: e.y - fy * 31,
+        vx: -fx * (20 + load * 22) + 7, vy: -fy * (20 + load * 22) - 4,
         z: 15, vz: 17, life: 0, maxLife: 0.85 + Math.random() * 0.5,
         size: 3.2 + Math.random() * 2.6, kind: "exhaust", color: "rgba(88,88,84,0.4)" });
     }
   };
   emit(p, true);
-  for (const b of G.bots) {
-    if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 950) emit(b, false);
-  }
+  for (const b of G.bots) if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 950) emit(b, false);
 }
 /* ---------- main loop ---------- */
 let lastFrame = performance.now();
@@ -379,7 +471,7 @@ function frame() {
       }
       if (inBattle && edge("mine")) tryDeployMine();
       if (inBattle && edge("repair") && MP.active) {
-        say("Hold X to repair your tank slowly (slower driving, no firing while repairing). Repair kits refill 60% HP instantly.");
+        say("Hold X to repair your tank slowly (slower driving, no firing while repairing). Repair stations refill 60% HP over ~2 seconds.");
       } else if (inBattle && edge("repair")) {
         const p = G.player;
         const repairable =
@@ -419,26 +511,7 @@ function frame() {
         ...G.trucks.filter((t) => t.hp > 0).map((t) => Object.assign(t, { immovable: true, hp: t.hp }))]);
       updateShells(dt);
       updateMode(dt, now);
-      /* track marks + dust */
-      G.markTimer -= dt;
-      if (G.markTimer <= 0) {
-        G.markTimer = 0.09;
-        const p = G.player;
-        if (!p.dead && Math.abs(p.speed) > 35) {
-          G.trackMarks.push({ x: p.x, y: p.y, angle: p.hull, life: 1 });
-        }
-        emitTrackDust();
-        for (const b of G.bots) {
-          if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 900) {
-            G.trackMarks.push({ x: b.x, y: b.y, angle: b.hull, life: 1 });
-          }
-        }
-        if (G.trackMarks.length > 340) G.trackMarks.splice(0, G.trackMarks.length - 340);
-      }
-      for (const m of G.trackMarks) m.life -= dt * 0.07;
-      for (let i = G.trackMarks.length - 1; i >= 0; i--) {
-        if (G.trackMarks[i].life <= 0) G.trackMarks.splice(i, 1);
-      }
+      updateTrackFx(dt);
     } else if (!G.paused) {
       updateShells(dt);
     }

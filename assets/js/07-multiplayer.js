@@ -897,11 +897,13 @@ function mpResetWorld() {
   G.shrink = { cx: CURMAP.shrinkCenter[0], cy: CURMAP.shrinkCenter[1], r: 1500, targetR: 1500, nextAt: now + 35000 };
   G.wave = 0; G.waveQueue = 0; G.survivalKills = 0; G.bossLives = 3;
   G.structures = CURMAP.ambientStructures.map((st) => Object.assign({}, st));
-  G.kits = KIT_SPOTS.slice(0, 3).map((pt, i) => ({ id: i, x: pt[0], y: pt[1] }));
+  G.kits = KIT_SPOTS.slice(0, 3).map((pt, i) => ({ id: i, x: pt[0], y: pt[1], at: now }));
+  G.kitRespawns = [];
   G.weather = "clear"; G.radarOutUntil = 0; G.banner = null;
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0;
   G.xpEarned = 0; G.deaths = 0; G.squadCmd = "attack";
   G.lockId = null; G.lockTarget = null; G.aimDist = 430; G.feed = [];
+  G.matchStartedAt = now;
   MP.weatherUntil = now + 70000;
   MP.eventAt = now + 50000;
   MP.endAwarded = false; MP.endInfo = null; MP.rematchReqs = new Set();
@@ -922,7 +924,7 @@ function mpMakeEntity(opts) {
   const sp = mpSpawnFor(opts.team, opts.slot || 0, opts.ffaIndex || 0);
   const hull = Math.atan2(820 - sp.y, 1200 - sp.x);
   const maxHp = opts.isAI ? Math.round(def.hp * (MP_DIFFS[MP.settings.aiDiff] || MP_DIFFS.normal).hp) : def.hp;
-  return {
+  return mpInitEntityDrive({
     id: opts.id, name: opts.name, team: opts.team, color: opts.color, def,
     tankId: def.id, human: !!opts.human, isAI: !!opts.isAI,
     x: sp.x, y: sp.y, hull, turret: hull, vx: 0, vy: 0, speed: 0,
@@ -935,8 +937,9 @@ function mpMakeEntity(opts) {
     seed: Math.random() * 10, strafe: (opts.slot || 0) % 2 ? 1 : -1,
     mineCooldown: 18 + Math.random() * 25, scale: 1, boss: false,
     carrying: false, eliminated: false, repairFloatAt: 0,
-  };
+  });
 }
+function mpInitEntityDrive(e) { driveReset(e, e.x, e.y, e.hull); return e; }
 function mpSerializeEntity(e, now) {
   const r2 = (v) => Math.round(v * 10) / 10;
   const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -949,7 +952,7 @@ function mpSerializeEntity(e, now) {
     dead: !!e.dead, respawnIn: Math.round((e.respawnIn || 0) * 10) / 10,
     reload: Math.round((e.reload || 0) * 100) / 100,
     protect: Math.max(0, Math.round(e.protectUntil - now)),
-    kills: e.kills, deaths: e.deaths, hidden: !!e.hidden,
+    kills: e.kills, deaths: e.deaths, hidden: !!e.hidden, healing: !!e.healOver,
   };
 }
 function mpEnterBattle() {
@@ -1103,7 +1106,7 @@ function mpHostAddEntityForPlayer(player) {
 /* ---------- guest: start + snapshots ---------- */
 function mpViewEntityFrom(data, now) {
   const def = tankById(data.tankId);
-  return {
+  return mpInitViewDrive({
     id: data.id, name: data.name, team: data.team, color: data.color, def,
     tankId: def.id, human: !!data.human, isAI: !!data.isAI,
     x: data.x, y: data.y, hull: data.hull, turret: data.turret,
@@ -1114,8 +1117,9 @@ function mpViewEntityFrom(data, now) {
     kills: data.kills || 0, deaths: data.deaths || 0,
     personality: "tactical", scale: 1, boss: false, carrying: false, hidden: !!data.hidden,
     eliminated: false, shake: 0,
-  };
+  });
 }
+function mpInitViewDrive(v) { driveReset(v, v.x, v.y, v.hull); return v; }
 function mpGuestStart(msg) {
   MP.endSoundPlayed = false;
   MP.myId = msg.yourId || MP.myId;
@@ -1150,7 +1154,7 @@ function mpGuestStart(msg) {
   G.score = Object.assign({ red: 0, blue: 0 }, msg.score || {});
   G.chaseAngle = G.player.hull;
   MP.localTurret = G.player.turret;
-  MP.pred = { x: G.player.x, y: G.player.y, hull: G.player.hull, speed: 0 };
+  MP.pred = driveReset({ x: G.player.x, y: G.player.y, hull: G.player.hull, speed: 0 }, G.player.x, G.player.y, G.player.hull);
   MP.snapPrev = null; MP.snapCurr = null;
   MP.lastInputSent = 0;
   mpEnterBattle();
@@ -1167,8 +1171,20 @@ function mpGuestOnSnapshot(msg) {
   G.score = Object.assign({ red: 0, blue: 0 }, msg.score || {});
   G.weather = msg.weather || "clear";
   G.radarOutUntil = msg.radarRemain > 0 ? now + msg.radarRemain : 0;
-  G.kits = (msg.kits || []).map((k, i) => ({ id: i, x: k[0], y: k[1] }));
-  G.mines = (msg.mines || []).map((m) => ({ x: m[0], y: m[1], team: m[2], ownerId: m[3], at: now - 1000 }));
+  G.kits = (msg.kits || []).map((k, i) => ({ id: i, x: k[0], y: k[1], at: now - (k[2] || 0) }));
+  G.kitRespawns = (msg.kitRespawns || []).map((r) => ({
+    x: r[0], y: r[1], at: now + (r[2] || 0), from: now + (r[2] || 0) - KIT_RESPAWN_MS,
+  }));
+  const prevMineKeys = new Set(G.mines.map((m) => Math.round(m.x) + "," + Math.round(m.y) + "," + m.ownerId));
+  G.mines = (msg.mines || []).map((m) => ({
+    x: m[0], y: m[1], team: m[2], ownerId: m[3],
+    armAt: now + (m[4] || 0), at: now + (m[4] || 0) - MINE_ARM_MS, seed: m[5] || 0,
+  }));
+  for (const m of G.mines) {
+    const key = Math.round(m.x) + "," + Math.round(m.y) + "," + m.ownerId;
+    if (!prevMineKeys.has(key) && m.ownerId !== MP.myId && G.player &&
+        dist2(m.x, m.y, G.player.x, G.player.y) < 560) sfx.mineArm(m.x, m.y);
+  }
   G.smokes = (msg.smokes || []).map((sm) => ({ x: sm[0], y: sm[1], r: sm[2], until: now + sm[3] }));
   G.supplyDrops = (msg.drops || []).map((d) => ({ x: d[0], y: d[1] }));
   G.artillery = (msg.artillery || []).map((a) => ({ x: a[0], y: a[1], r: a[2], at: now + a[3] }));
@@ -1201,11 +1217,16 @@ function mpGuestOnSnapshot(msg) {
     G.matchKills = mine.kills || 0;
     G.player.name = mine.name; G.player.team = mine.team; G.player.color = mine.color;
     G.player.hidden = !!mine.hidden;
-    if (!MP.pred) MP.pred = { x: mine.x, y: mine.y, hull: mine.hull, speed: 0 };
+    if (mine.healing) {
+      if (!G.player.healOver)
+        G.player.healOver = { total: 1, done: 0, until: now + 400, tickAt: 0 };
+      else G.player.healOver.until = now + 400;
+    } else if (G.player.healOver && now > G.player.healOver.until) G.player.healOver = null;
+    if (!MP.pred) MP.pred = driveReset({ x: mine.x, y: mine.y, hull: mine.hull, speed: 0 }, mine.x, mine.y, mine.hull);
     if (wasDead && !G.player.dead) MP.localTurret = mine.hull;
     const err = dist2(MP.pred.x, MP.pred.y, mine.x, mine.y);
     if (err > 170 || wasDead !== G.player.dead || G.player.dead) {
-      MP.pred.x = mine.x; MP.pred.y = mine.y; MP.pred.hull = mine.hull; MP.pred.speed = 0;
+      driveReset(MP.pred, mine.x, mine.y, mine.hull);
     } else {
       MP.pred.x += (mine.x - MP.pred.x) * 0.35;
       MP.pred.y += (mine.y - MP.pred.y) * 0.35;
@@ -1244,7 +1265,15 @@ function mpGuestInterpolate(now) {
     view.vx = data.vx || 0; view.vy = data.vy || 0;
     if (data.id === MP.myId) {
       // local tank: predicted position, immediate turret
-      if (MP.pred) { view.x = MP.pred.x; view.y = MP.pred.y; view.hull = MP.pred.hull; }
+      if (MP.pred) {
+        view.x = MP.pred.x; view.y = MP.pred.y; view.hull = MP.pred.hull;
+        view.speed = MP.pred.speed; view.turnRate = MP.pred.turnRate;
+        view.trackL = MP.pred.trackL; view.trackR = MP.pred.trackR;
+        view.treadL = MP.pred.treadL; view.treadR = MP.pred.treadR;
+        view.pitch = MP.pred.pitch; view.roll = MP.pred.roll;
+        view.throttle = MP.pred.throttle; view.latSlip = MP.pred.latSlip;
+        view._spd = Math.abs(MP.pred.speed || 0);
+      }
       view.turret = MP.localTurret;
       G.player = view;
     } else {
@@ -1258,6 +1287,9 @@ function mpGuestInterpolate(now) {
   for (const id of [...MP.viewMap.keys()]) {
     if (!seen.has(id) && id !== MP.myId) MP.viewMap.delete(id);
   }
+  const obsDt = clamp((now - (MP._interpAt || now)) / 1000, 0.001, 0.1);
+  MP._interpAt = now;
+  for (const v of views) if (v.id !== MP.myId && !v.dead) driveObserve(v, obsDt);
   MP.viewEntities = views;
   G.bots = views.filter((e) => e.id !== MP.myId);
 }
@@ -1288,6 +1320,8 @@ function mpRespawnEntity(e) {
   e.hull = Math.atan2(820 - sp.y, 1200 - sp.x);
   e.turret = e.hull;
   e.hp = e.maxHp; e.dead = false; e.speed = 0; e.reload = 0.6;
+  e.healOver = null;
+  driveReset(e, sp.x, sp.y, e.hull);
   e.protectUntil = performance.now() + 3000;
   e.ammo = Object.assign({}, AMMO_MAX);
   e.mineCount = Math.max(e.mineCount, 3);
@@ -1523,7 +1557,7 @@ function mpUpdateShells(dt) {
           if (now < e.protectUntil) { mpShellImpact(sh, sh.x, sh.y); dead = true; break; }
           if (sh.ammo !== "smoke") {
             const dir = dirMult(e.hull, e.x, e.y, sh.fromX, sh.fromY);
-            let dmg = effDamage(sh.damage * dir.mult, e.def.armor);
+            let dmg = effDamage(sh.damage * dir.mult * hullDownFactor(e.x, e.y, sh.fromX, sh.fromY), e.def.armor);
             if (sh.ammo === "ap") dmg *= 1.08;
             const killed = mpDamageEntity(e, dmg, sh.ownerId, dir.zone === "rear", {
               direct: true,
@@ -1558,7 +1592,8 @@ function mpAiInput(bot, dt, now) {
   const inp = mpZeroInput();
   inp.ammoType = bot.ammoType || "ap";
   inp.mineSeq = bot.lastMineSeq;
-  const detectRange = G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150;
+  const detectRange = (G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150)
+    + Math.max(0, elevationAt(bot.x, bot.y)) * 9;
   let target = null, targetD = Infinity;
   for (const other of MP.entities) {
     if (other.dead || !mpHostile(bot, other)) continue;
@@ -1594,18 +1629,7 @@ function mpAiInput(bot, dt, now) {
       goal = { x: 1200 + Math.cos(bot.seed * 7 + now / 30000) * 620, y: 820 + Math.sin(bot.seed * 5 + now / 30000) * 420 };
     }
   }
-  let moveGoal = goal;
-  if (target) {
-    const fightDist = bot.personality === "sniper" ? 520 : bot.personality === "aggressive" ? 300 : 400;
-    if (targetD < fightDist * 0.72) {
-      const away = Math.atan2(bot.y - target.y, bot.x - target.x);
-      moveGoal = { x: bot.x + Math.cos(away) * 220, y: bot.y + Math.sin(away) * 220 };
-    } else if (targetD < fightDist * 1.25 && lineOfSight(bot.x, bot.y, target.x, target.y, false)) {
-      const strafeA = Math.atan2(target.y - bot.y, target.x - bot.x) + Math.PI / 2 * bot.strafe;
-      moveGoal = { x: bot.x + Math.cos(strafeA) * 160, y: bot.y + Math.sin(strafeA) * 160 };
-      if (Math.random() < dt * 0.25) bot.strafe *= -1;
-    }
-  }
+  let moveGoal = aiCombatGoal(bot, target, targetD, goal, dt, MP.entities);
   if ((bot.personality === "defensive" || bot.personality === "sniper") &&
       (!target || targetD > 640 || bot.hp < bot.maxHp * 0.55)) {
     const spot = nearestCoverSpot(bot.x, bot.y, 820);
@@ -1613,26 +1637,40 @@ function mpAiInput(bot, dt, now) {
   }
   let want = Math.atan2(moveGoal.y - bot.y, moveGoal.x - bot.x);
   const probeBlocked = (ang, dist) =>
-    pointBlocked(bot.x + Math.cos(ang) * dist, bot.y + Math.sin(ang) * dist, 24);
-  const blocked = probeBlocked(want, 82) || probeBlocked(want, 48);
+    pointBlocked(bot.x + Math.cos(ang) * dist, bot.y + Math.sin(ang) * dist, 20);
+  let blocked = probeBlocked(want, 84) || probeBlocked(want, 48);
   for (const m of G.mines) {
     const hostileMine = MP.settings.teams ? m.team !== bot.team : m.ownerId !== bot.id;
     if (hostileMine && dist2(bot.x, bot.y, m.x, m.y) < 120) {
       want = Math.atan2(bot.y - m.y, bot.x - m.x);
+      blocked = false;
     }
   }
   if (blocked) {
-    const leftFree = !probeBlocked(want - 1.05, 86);
-    const rightFree = !probeBlocked(want + 1.05, 86);
-    if (leftFree && !rightFree) want -= 1.05;
-    else if (rightFree && !leftFree) want += 1.05;
-    else want += bot.strafe * 1.15;
+    let bestOff = null, bestScore = 1e9;
+    for (const off of [0.5, -0.5, 0.95, -0.95, 1.45, -1.45]) {
+      if (probeBlocked(want + off, 86)) continue;
+      const score = Math.abs(off) + (Math.sign(off) === bot.strafe ? 0 : 0.12);
+      if (score < bestScore) { bestScore = score; bestOff = off; }
+    }
+    want += bestOff != null ? bestOff : bot.strafe * 1.15;
   }
   if (bot.y < CURMAP.guardY) want = Math.PI / 2;
   const diff = angleDiff(bot.hull, want);
-  inp.turn = clamp(diff * 2.2, -1, 1);
+  inp.aiDrive = true; /* turn = desired hull rotation, not player steering */
+  inp.turn = clamp(diff * 1.9, -1, 1);
   const atGoal = dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) < 46;
-  inp.throttle = atGoal ? 0 : clamp(Math.cos(diff), 0.15, 1) * 0.88;
+  inp.throttle = atGoal ? 0 : clamp(0.2 + Math.cos(diff) * 0.95, 0, 1);
+  if (blocked) inp.throttle = Math.min(inp.throttle, 0.42);
+  if (bot._escapeT > 0) {
+    bot._escapeT -= dt;
+    inp.throttle = -0.85;
+    inp.turn = bot._escapeDir || 1;
+  } else if (moveGoal.reverse && target && !atGoal) {
+    /* reverse away gun-first, hull still facing the threat */
+    inp.turn = clamp(angleDiff(bot.hull, Math.atan2(target.y - bot.y, target.x - bot.x)) * 1.9, -1, 1);
+    inp.throttle = -0.92;
+  }
   if (target) {
     const aimErr = Math.sin(now / 620 + bot.seed * 7) * 0.075 * G.DIFF.err *
       (bot.personality === "sniper" ? 0.45 : 1);
@@ -1640,7 +1678,7 @@ function mpAiInput(bot, dt, now) {
     const tx = target.x + (target.vx || 0) * leadT;
     const ty = target.y + (target.vy || 0) * leadT;
     inp.turret = Math.atan2(ty - bot.y, tx - bot.x) + aimErr;
-    const range = bot.personality === "sniper" ? 720 : 560;
+    const range = (bot.personality === "sniper" ? 720 : 560) + Math.max(0, elevationAt(bot.x, bot.y)) * 7;
     const aligned = Math.abs(angleDiff(bot.turret, Math.atan2(target.y - bot.y, target.x - bot.x))) < 0.09;
     inp.fire = bot.reload <= 0 && targetD < range && aligned &&
       lineOfSight(bot.x, bot.y, target.x, target.y, false) && !inSmoke(bot.x, bot.y);
@@ -1672,34 +1710,25 @@ function mpStepEntity(e, dt, now) {
   e.ammoType = inp.ammoType || "ap";
   const repairing = !!inp.repair && e.hp < e.maxHp;
   const boost = (inp.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1)
-    * terrainFactor(e.x, e.y);
+    * terrainFactor(e.x, e.y) * slopeFactor(e.x, e.y, e.hull);
   const prevX = e.x, prevY = e.y;
   if (inp.joyActive && Math.hypot(inp.joyX, inp.joyY) > 0.12) {
     const want = (inp.chase || 0) + Math.atan2(inp.joyX, -inp.joyY);
-    e.hull = angleLerp(e.hull, want, dt * e.def.turn * 2.2);
-    const mag = Math.min(1, Math.hypot(inp.joyX, inp.joyY));
-    const sp = e.def.speed * boost * mag * Math.max(0.25, Math.cos(angleDiff(e.hull, want)));
-    e.x += Math.cos(want) * sp * dt;
-    e.y += Math.sin(want) * sp * dt;
-    e.speed = sp;
+    driveStep(e, e.def, dt, { boost, joyWant: want, joyMag: Math.min(1, Math.hypot(inp.joyX, inp.joyY)) });
   } else {
-    const throttle = clamp(inp.throttle || 0, -1, 1);
-    const turnIn = clamp(inp.turn || 0, -1, 1);
-    e.hull += turnIn * e.def.turn * dt * (throttle < 0 ? -1 : 1);
-    const target = throttle * e.def.speed * boost * (throttle < 0 ? 0.55 : 1);
-    e.speed += (target - (e.speed || 0)) * Math.min(1, dt * 3.2);
-    e.x += Math.cos(e.hull) * e.speed * dt;
-    e.y += Math.sin(e.hull) * e.speed * dt;
+    driveStep(e, e.def, dt, {
+      boost, speedScale: e.isAI ? 0.84 : 1,
+      throttle: clamp(inp.throttle || 0, -1, 1),
+      turn: clamp(inp.turn || 0, -1, 1),
+      turnMode: inp.aiDrive ? "hull" : "steer",
+    });
   }
-  collideCircle(e, 26);
-  for (const other of MP.entities) {
-    if (other === e || other.dead) continue;
-    const dx = e.x - other.x, dy = e.y - other.y, d = Math.hypot(dx, dy);
-    if (d > 0.1 && d < 46) { e.x = other.x + (dx / d) * 46; e.y = other.y + (dy / d) * 46; }
-  }
-  collideCircle(e, 26);
-  e.vx = dt > 0 ? (e.x - prevX) / dt : 0;
-  e.vy = dt > 0 ? (e.y - prevY) / dt : 0;
+  driveCollide(e, dt, prevX, prevY); /* tank-tank separation after all entities step */
+  if (e.isAI && !(e._escapeT > 0) && Math.abs(e.throttle || 0) > 0.35 && Math.abs(e.speed) > 34 &&
+      Math.hypot(e.x - prevX, e.y - prevY) < Math.abs(e.speed) * dt * 0.22) {
+    e._stuckFor = (e._stuckFor || 0) + dt;
+    if (e._stuckFor > 0.9) { e._escapeT = 0.85; e._escapeDir = e.strafe || 1; e._stuckFor = 0; }
+  } else e._stuckFor = 0;
   updateHidden(e, Math.hypot(e.vx, e.vy), now);
   // turret toward desired angle
   const tDiff = angleDiff(e.turret, inp.turret != null ? inp.turret : e.turret);
@@ -1720,8 +1749,10 @@ function mpStepEntity(e, dt, now) {
     e.lastMineSeq = inp.mineSeq;
     if (e.mineCount > 0) {
       e.mineCount--;
-      deployMine(e.x - Math.cos(e.hull) * 46, e.y - Math.sin(e.hull) * 46, e.team, e.id);
-      if (e.id === "host") say("Landmine deployed (" + e.mineCount + " left).");
+      const mSpot = mineDeploySpot(e);
+      deployMine(mSpot.x, mSpot.y, e.team, e.id);
+      if (e.id === "host") say("Landmine deployed (" + e.mineCount + " left) — arming…");
+      else if (G.player && dist2(e.x, e.y, G.player.x, G.player.y) < 560) sfx.mineArm(e.x, e.y);
     } else if (e.id === "host") {
       say("No landmines left — resupply from a drop or repair kit.");
     } else if (e.human) {
@@ -1758,7 +1789,7 @@ function mpStepEntity(e, dt, now) {
         vx: Math.cos(e.turret) * e.def.shellSpeed, vy: Math.sin(e.turret) * e.def.shellSpeed,
         team: e.team, damage: e.def.damage * dmgMult * diffMult,
         owner: e.human ? "player" : "bot", ownerId: e.id, life: 1.8,
-        ammo: e.ammoType, fromX: e.x, fromY: e.y,
+        ammo: e.ammoType, fromX: e.x, fromY: e.y, z: eyeZ(e.x, e.y),
       });
       e.shake = Math.min(8, e.shake + (REDUCED_MOTION ? 0.8 : 3));
       e.recoilAt = performance.now();
@@ -1769,20 +1800,23 @@ function mpStepEntity(e, dt, now) {
       if (e.id === "host") rumbleFire();
     }
   }
-  // repair kit + supply pickup
+  // repair station + supply pickup (heal over ~2.2s, generous radius)
+  tickHealOver(e, dt, now, e.id === "host");
   for (let i = G.kits.length - 1; i >= 0; i--) {
     const k = G.kits[i];
-    if (dist2(e.x, e.y, k.x, k.y) < 48 && e.hp < e.maxHp) {
-      const healed = Math.min(e.maxHp - e.hp, Math.round(e.maxHp * 0.6));
-      e.hp += healed;
+    if (dist2(e.x, e.y, k.x, k.y) < KIT_PICKUP_R && e.hp < e.maxHp) {
+      const total = startHealOver(e);
       G.kits.splice(i, 1);
+      scheduleKitRespawn(now);
       e.ammo.ap = Math.min(AMMO_MAX.ap, e.ammo.ap + 10);
       e.ammo.he = Math.min(AMMO_MAX.he, e.ammo.he + 5);
       e.ammo.smoke = Math.min(AMMO_MAX.smoke, e.ammo.smoke + 3);
       e.mineCount = Math.min(5, e.mineCount + 2);
-      floatText(e.x, e.y - 36, "+" + healed + " HP", "#b7dd8f");
-      if (e.id === "host") { say("✚ Repair kit: +" + healed + " HP · ammo + mines resupplied"); sfx.heal(); }
-      else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "heal", text: "✚ Repair kit: +" + healed + " HP · ammo + mines resupplied" });
+      floatText(e.x, e.y - 40, "✚ REPAIRING", "#8fe063");
+      const text = "✚ Repair station: restoring +" + Math.min(total, Math.round(e.maxHp - e.hp)) +
+        " HP over ~2s · ammo + mines resupplied";
+      if (e.id === "host") { say(text); sfx.heal(); }
+      else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "heal", text });
     }
   }
   for (let i = G.supplyDrops.length - 1; i >= 0; i--) {
@@ -1842,7 +1876,7 @@ function mpWorldEvents(dt, now) {
   // landmines trigger (hostile only)
   for (let i = G.mines.length - 1; i >= 0; i--) {
     const m = G.mines[i];
-    if (now - m.at < 700) continue;
+    if (now < (m.armAt || m.at + MINE_ARM_MS)) continue;
     const owner = m.ownerId ? mpEntityById(m.ownerId) : null;
     let triggered = false;
     for (const e of MP.entities) {
@@ -1857,19 +1891,27 @@ function mpWorldEvents(dt, now) {
         break;
       }
     }
-    if (triggered) { G.mines.splice(i, 1); explode(m.x, m.y, true, { kind: "mine" }); }
+    if (triggered) {
+      G.mines.splice(i, 1);
+      explode(m.x, m.y, true, { kind: "mine" });
+      for (let j = 0; j < 16; j++) {
+        const a = Math.random() * Math.PI * 2, sp = 30 + Math.random() * 90;
+        spawnP({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 4,
+          vz: 150 + Math.random() * 190, life: 0, maxLife: 0.8 + Math.random() * 0.7,
+          size: 4 + Math.random() * 6, kind: "debris",
+          color: CURMAP.id === "desert" ? "#c9a05e" : "#6b5636" });
+      }
+    }
     void owner;
   }
-  if (G.kits.length < 3 && Math.random() < dt * 0.12) {
-    const spot = KIT_SPOTS[Math.floor(Math.random() * KIT_SPOTS.length)];
-    G.kits.push({ id: Date.now() + Math.random(), x: spot[0], y: spot[1] });
-  }
+  processKitRespawns(now);
   G.smokes = G.smokes.filter((sm) => sm.until > now);
 }
 function mpHostStep(dt, now) {
   if (MP.phase === "match") {
     mpWorldEvents(dt, now);
     for (const e of MP.entities.slice()) mpStepEntity(e, dt, now);
+    separateTanks(MP.entities);
     mpUpdateShells(dt);
   } else if (MP.phase === "ended") {
     mpUpdateShells(dt);
@@ -1892,8 +1934,10 @@ function mpBroadcastSnapshot(now) {
     t: "snap", tick: ++MP.tick,
     entities: MP.entities.map((e) => mpSerializeEntity(e, now)),
     shells: G.shells.map((sh) => [r2(sh.x), r2(sh.y), Math.round(sh.vx), Math.round(sh.vy), sh.ammo, sh.team, sh.ownerId]),
-    kits: G.kits.map((k) => [Math.round(k.x), Math.round(k.y)]),
-    mines: G.mines.map((m) => [Math.round(m.x), Math.round(m.y), m.team, m.ownerId]),
+    kits: G.kits.map((k) => [Math.round(k.x), Math.round(k.y), Math.max(0, Math.round(now - (k.at || now)))]),
+    kitRespawns: (G.kitRespawns || []).map((r) => [Math.round(r.x), Math.round(r.y), Math.max(0, Math.round(r.at - now))]),
+    mines: G.mines.map((m) => [Math.round(m.x), Math.round(m.y), m.team, m.ownerId,
+      Math.max(0, Math.round((m.armAt || now) - now)), Math.round((m.seed || 0) * 100) / 100]),
     smokes: G.smokes.map((sm) => [Math.round(sm.x), Math.round(sm.y), sm.r, Math.max(0, Math.round(sm.until - now))]),
     drops: G.supplyDrops.map((d) => [Math.round(d.x), Math.round(d.y)]),
     artillery: G.artillery.map((a) => [Math.round(a.x), Math.round(a.y), a.r, Math.max(0, Math.round(a.at - now))]),
@@ -2017,23 +2061,22 @@ function mpGuestPredict(dt, input) {
   const tank = G.tank;
   const repairing = input.repair && p.hp < p.maxHp;
   const boost = (input.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1)
-    * terrainFactor(MP.pred.x, MP.pred.y);
+    * terrainFactor(MP.pred.x, MP.pred.y) * slopeFactor(MP.pred.x, MP.pred.y, MP.pred.hull);
+  const prevX = MP.pred.x, prevY = MP.pred.y;
   if (input.joyActive && Math.hypot(input.joyX, input.joyY) > 0.12) {
     const want = G.chaseAngle + Math.atan2(input.joyX, -input.joyY);
-    MP.pred.hull = angleLerp(MP.pred.hull, want, dt * tank.turn * 2.2);
-    const mag = Math.min(1, Math.hypot(input.joyX, input.joyY));
-    const sp = tank.speed * boost * mag * Math.max(0.25, Math.cos(angleDiff(MP.pred.hull, want)));
-    MP.pred.x += Math.cos(want) * sp * dt;
-    MP.pred.y += Math.sin(want) * sp * dt;
-    MP.pred.speed = sp;
+    driveStep(MP.pred, tank, dt, { boost, joyWant: want, joyMag: Math.min(1, Math.hypot(input.joyX, input.joyY)) });
   } else {
-    MP.pred.hull += input.turn * tank.turn * dt * (input.throttle < 0 ? -1 : 1);
-    const target = input.throttle * tank.speed * boost * (input.throttle < 0 ? 0.55 : 1);
-    MP.pred.speed += (target - MP.pred.speed) * Math.min(1, dt * 3.2);
-    MP.pred.x += Math.cos(MP.pred.hull) * MP.pred.speed * dt;
-    MP.pred.y += Math.sin(MP.pred.hull) * MP.pred.speed * dt;
+    driveStep(MP.pred, tank, dt, { boost, throttle: input.throttle, turn: input.turn });
   }
-  collideCircle(MP.pred, 26);
+  driveCollide(MP.pred, dt, prevX, prevY);
+  /* guest prediction: slide against the tanks we can see (host confirms) */
+  for (const other of G.bots) {
+    if (!tankAlive(other)) continue;
+    const dx = MP.pred.x - other.x, dy = MP.pred.y - other.y, d = Math.hypot(dx, dy);
+    if (d > 0.01 && d < 50) { MP.pred.x = other.x + (dx / d) * 50; MP.pred.y = other.y + (dy / d) * 50; }
+  }
+  collideCircle(MP.pred, TANK_COLLIDE_R);
   p.speed = MP.pred.speed;
 }
 function mpFrame(dt, now, inp) {
@@ -2076,28 +2119,9 @@ function mpFrame(dt, now, inp) {
     // shells extrapolate between snapshots
     for (const sh of G.shells) { sh.x += sh.vx * dt; sh.y += sh.vy * dt; }
   }
-  // track marks (cosmetic, local only)
-  G.markTimer -= dt;
-  if (G.markTimer <= 0) {
-    G.markTimer = 0.09;
-    const p = G.player;
-    if (p && !p.dead && Math.abs(p.speed || 0) > 35) {
-      G.trackMarks.push({ x: p.x, y: p.y, angle: p.hull, life: 1 });
-    }
-    if (p) {
-      for (const b of G.bots) {
-        if (b.hp > 0 && dist2(b.x, b.y, p.x, p.y) < 900) {
-          G.trackMarks.push({ x: b.x, y: b.y, angle: b.hull, life: 1 });
-        }
-      }
-    }
-    if (G.trackMarks.length > 340) G.trackMarks.splice(0, G.trackMarks.length - 340);
-    emitTrackDust();
-  }
-  for (const m of G.trackMarks) m.life -= dt * 0.07;
-  for (let i = G.trackMarks.length - 1; i >= 0; i--) {
-    if (G.trackMarks[i].life <= 0) G.trackMarks.splice(i, 1);
-  }
+  if (MP.role === "guest" && G.player && G.player.healOver)
+    tickHealOver(G.player, dt, now, true, true);
+  updateTrackFx(dt);
 }
 
 /* ---------- rematch / back to room lobby ---------- */

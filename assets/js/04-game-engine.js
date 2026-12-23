@@ -293,9 +293,18 @@ const sfx = {
     auNoise({ own: true, delay: 0.16, dur: 0.08, gain: 0.14, filterType: "bandpass", freq: 950, q: 2.5 });
   },
   mineDeploy() {
-    auNoise({ own: true, dur: 0.06, gain: 0.2, filterType: "bandpass", freq: 1200, q: 3 });
-    auTone({ own: true, delay: 0.14, freq: 1560, dur: 0.09, gain: 0.1, type: "square" });
-    auTone({ own: true, delay: 0.32, freq: 1560, dur: 0.09, gain: 0.07, type: "square" });
+    /* metal clunk + dirt thud, then fast arming beeps, then armed tone */
+    auNoise({ own: true, dur: 0.07, gain: 0.24, filterType: "bandpass", freq: 900, q: 2.4 });
+    auTone({ own: true, freq: 190, freqEnd: 95, dur: 0.14, gain: 0.22, type: "triangle" });
+    auNoise({ own: true, delay: 0.03, dur: 0.16, gain: 0.14, filterType: "lowpass", freq: 420, filterEnd: 140 });
+    [0.16, 0.34, 0.52].forEach((d, i) =>
+      auTone({ own: true, delay: d, freq: 1560, dur: 0.07, gain: 0.1 - i * 0.02, type: "square" }));
+    auTone({ own: true, delay: 0.9, freq: 2090, dur: 0.16, gain: 0.11, type: "square" });
+  },
+  mineArm(x, y) {
+    /* faint positional arming beeps when a nearby enemy drops a mine */
+    [0, 0.18, 0.36].forEach((d) =>
+      auTone({ x, y, delay: d, freq: 1560, dur: 0.07, gain: 0.16, type: "square" }));
   },
   ready() {
     auNoise({ own: true, dur: 0.05, gain: 0.18, filterType: "bandpass", freq: 1750, q: 3.5 });
@@ -356,13 +365,15 @@ function audioTick(now, dt) {
     amb.droneGain.gain.setTargetAtTime(0, t, 0.4);
     return;
   }
-  const moved = dt > 0 ? Math.hypot(p.x - AU.prevX, p.y - AU.prevY) / Math.max(dt, 0.09) : 0;
-  const speedRatio = clamp(moved / Math.max(60, G.tank.speed), 0, 1.25);
-  const hullRate = Math.abs(angleDiff(AU.prevHull, p.hull)) / Math.max(dt, 0.09);
+  /* engine + track clatter follow the drive model exactly: ground
+     speed, throttle load and per-track scrub in turns */
+  const trackAvg = p.trackL != null ? (Math.abs(p.trackL) + Math.abs(p.trackR)) / 2 : Math.abs(p.speed || 0);
+  const speedRatio = clamp(trackAvg / Math.max(60, G.tank.speed), 0, 1.3);
+  const hullRate = Math.abs(p.turnRate || 0);
   const turretRate = Math.abs(angleDiff(AU.prevTurret, p.turret)) / Math.max(dt, 0.09);
   AU.prevX = p.x; AU.prevY = p.y; AU.prevHull = p.hull; AU.prevTurret = p.turret;
   const dead = p.dead;
-  const rpm = dead ? 0 : 0.32 + speedRatio * 0.85 + clamp(hullRate, 0, 1.6) * 0.1;
+  const rpm = dead ? 0 : 0.3 + speedRatio * 0.8 + Math.abs(p.throttle || 0) * 0.22 + clamp(hullRate, 0, 1.6) * 0.12;
   eng.osc1.frequency.setTargetAtTime(40 + rpm * 62, t, 0.09);
   eng.osc2.frequency.setTargetAtTime(20 + rpm * 31, t, 0.09);
   eng.filter.frequency.setTargetAtTime(260 + rpm * 620, t, 0.12);
@@ -515,6 +526,7 @@ function mkBot(t, i, at, opts) {
   };
   Object.assign(bot, opts);
   bot.hp = bot.maxHp;
+  driveReset(bot, bot.x, bot.y, bot.hull);
   return bot;
 }
 function makeBots() {
@@ -570,19 +582,20 @@ function initMatch() {
   })) : [];
   if (G.mode === "base") {
     const baseFor = (t, cx, cy) => [
-      { id:t+"-cmd", kind:"command", team:t, x:cx-55, y:cy-40, w:110, h:80, hp:1600, maxHp:1600, reload:0, label:"Command" },
-      { id:t+"-depot", kind:"depot", team:t, x:cx-150, y:cy+70, w:74, h:54, hp:750, maxHp:750, reload:0, label:"Ammo depot" },
-      { id:t+"-radar", kind:"radar", team:t, x:cx+80, y:cy+70, w:60, h:60, hp:600, maxHp:600, reload:0, label:"Radar" },
-      { id:t+"-b1", kind:"bunker", team:t, x:cx+(t==="blue"?190:-260), y:cy-130, w:70, h:50, hp:900, maxHp:900, reload:1, label:"Bunker" },
-      { id:t+"-b2", kind:"bunker", team:t, x:cx+(t==="blue"?190:-260), y:cy+110, w:70, h:50, hp:900, maxHp:900, reload:2, label:"Bunker" },
-      { id:t+"-f1", kind:"fence", team:t, x:cx+(t==="blue"?150:-230), y:cy-60, w:16, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:t+"-cmd", kind:"command", team:t, x:cx-48, y:cy-36, w:96, h:72, hp:1600, maxHp:1600, reload:0, label:"Command" },
+      { id:t+"-depot", kind:"depot", team:t, x:cx-132, y:cy+64, w:68, h:50, hp:750, maxHp:750, reload:0, label:"Ammo depot" },
+      { id:t+"-radar", kind:"radar", team:t, x:cx+72, y:cy+64, w:54, h:54, hp:600, maxHp:600, reload:0, label:"Radar" },
+      { id:t+"-b1", kind:"bunker", team:t, x:cx+(t==="blue"?168:-228), y:cy-118, w:64, h:46, hp:900, maxHp:900, reload:1, label:"Bunker" },
+      { id:t+"-b2", kind:"bunker", team:t, x:cx+(t==="blue"?168:-228), y:cy+100, w:64, h:46, hp:900, maxHp:900, reload:2, label:"Bunker" },
+      { id:t+"-f1", kind:"fence", team:t, x:cx+(t==="blue"?132:-204), y:cy-52, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
     ];
     G.structures = baseFor("blue", CURMAP.baseCenters.blue[0], CURMAP.baseCenters.blue[1])
       .concat(baseFor("red", CURMAP.baseCenters.red[0], CURMAP.baseCenters.red[1]));
   } else {
     G.structures = CURMAP.ambientStructures.map((st) => Object.assign({}, st));
   }
-  G.kits = KIT_SPOTS.slice(0, 3).map((p, i) => ({ id: i, x: p[0], y: p[1] }));
+  G.kits = KIT_SPOTS.slice(0, 3).map((p, i) => ({ id: i, x: p[0], y: p[1], at: now }));
+  G.kitRespawns = [];
   G.weather = "clear"; G.weatherUntil = now + 65000;
   G.radarOutUntil = 0; G.eventAt = now + 45000; G.banner = null;
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0; G.xpEarned = 0; G.deaths = 0;
@@ -596,6 +609,7 @@ function initMatch() {
     protectUntil: now + 3000,
   };
   G.chaseAngle = hull;
+  driveReset(G.player, sp.x, sp.y, hull);
   makeBots();
 }
 function respawnPlayer() {
@@ -604,6 +618,8 @@ function respawnPlayer() {
   p.x = sp.x; p.y = sp.y;
   p.hull = spawnHull(G.team);
   p.turret = p.hull; p.hp = p.maxHp; p.dead = false; p.speed = 0; p.reload = 0;
+  p.healOver = null;
+  driveReset(p, sp.x, sp.y, p.hull);
   p.protectUntil = performance.now() + 3000;
   G.chaseAngle = p.hull;
   say("Back in the fight! Spawn shield up for 3s.");
@@ -789,9 +805,85 @@ function resupply(full) {
   G.ammo.smoke = Math.min(AMMO_MAX.smoke, G.ammo.smoke + (full ? AMMO_MAX.smoke : 3));
   G.mineCount = Math.min(5, G.mineCount + (full ? 5 : 2));
 }
+const MINE_ARM_MS = 900, MINE_SPOT_R = 460, KIT_PICKUP_R = 64, KIT_RESPAWN_MS = 14000;
 function deployMine(x, y, t, ownerId) {
   if (G.mines.length > 60) G.mines.shift();
-  G.mines.push({ x, y, team: t, ownerId: ownerId || null, at: performance.now() });
+  const now = performance.now();
+  G.mines.push({ x, y, team: t, ownerId: ownerId || null, at: now, armAt: now + MINE_ARM_MS, seed: Math.random() * 10 });
+  /* dust puff where the mine settles into the dirt */
+  for (let i = 0; i < 7; i++) {
+    const a = Math.random() * Math.PI * 2;
+    spawnP({ x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8,
+      vx: Math.cos(a) * 26, vy: Math.sin(a) * 26, z: 3, vz: 26 + Math.random() * 30,
+      life: 0, maxLife: 0.55 + Math.random() * 0.4, size: 6 + Math.random() * 6,
+      kind: "dust", color: CURMAP.id === "desert" ? "#d8b078" : "#9a8a6a" });
+  }
+  return G.mines[G.mines.length - 1];
+}
+/* drop spot behind the hull that is not inside a building/wall */
+function mineDeploySpot(e) {
+  const bx = Math.cos(e.hull), by = Math.sin(e.hull);
+  for (const d of [52, 44, 36]) {
+    const x = e.x - bx * d, y = e.y - by * d;
+    if (!pointBlocked(x, y, 10)) return { x, y };
+  }
+  for (const s of [1, -1]) {
+    const x = e.x - by * s * 44, y = e.y + bx * s * 44;
+    if (!pointBlocked(x, y, 10)) return { x, y };
+  }
+  return { x: e.x - bx * 52, y: e.y - by * 52 };
+}
+const mineFriendly = (m) => MP.active && !MP.settings.teams ? m.ownerId === MP.myId : m.team === G.team;
+/* heal-over-time: 60% max HP delivered over ~2.2s with green particles */
+function startHealOver(e, frac) {
+  const total = Math.round(e.maxHp * (frac || 0.6));
+  const remain = e.healOver ? Math.max(0, e.healOver.total - e.healOver.done) : 0;
+  e.healOver = { total: total + remain, done: 0, until: performance.now() + 2200, tickAt: 0 };
+  return total;
+}
+function tickHealOver(e, dt, now, isPlayer, visualOnly) {
+  const h = e.healOver;
+  if (!h) return;
+  if (e.hp <= 0 || e.dead) { e.healOver = null; return; }
+  const rate = h.total / 2.2;
+  const add = Math.min(rate * dt, h.total - h.done, e.maxHp - e.hp);
+  if (add > 0) { if (!visualOnly) e.hp += add; h.done += add; }
+  if (now >= h.tickAt) {
+    h.tickAt = now + 260;
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 20;
+      spawnP({ x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r, vx: 0, vy: 0,
+        z: 6, vz: 52 + Math.random() * 36, life: 0, maxLife: 0.7 + Math.random() * 0.4,
+        size: 5 + Math.random() * 4, kind: "spark", color: "#8fe063" });
+    }
+    if (isPlayer) {
+      sfx.repairTick();
+      floatText(e.x, e.y - 40, "+HP", "#8fe063");
+    } else if (dist2(e.x, e.y, G.player.x, G.player.y) < 700) {
+      floatText(e.x, e.y - 34, "✚", "#8fe063");
+    }
+  }
+  if (h.done >= h.total - 0.5 || now > h.until + 400 || e.hp >= e.maxHp) e.healOver = null;
+}
+/* schedule a replacement repair station; ghost + timer show meanwhile */
+function scheduleKitRespawn(now) {
+  G.kitRespawns = G.kitRespawns || [];
+  const occupied = (x, y) => G.kits.some((k) => dist2(k.x, k.y, x, y) < 60) ||
+    G.kitRespawns.some((k) => dist2(k.x, k.y, x, y) < 60);
+  const free = KIT_SPOTS.filter((s) => !occupied(s[0], s[1]));
+  const spot = free.length ? free[Math.floor(Math.random() * free.length)]
+    : KIT_SPOTS[Math.floor(Math.random() * KIT_SPOTS.length)];
+  G.kitRespawns.push({ x: spot[0], y: spot[1], at: now + KIT_RESPAWN_MS, from: now });
+}
+function processKitRespawns(now) {
+  G.kitRespawns = G.kitRespawns || [];
+  for (let i = G.kitRespawns.length - 1; i >= 0; i--) {
+    if (now >= G.kitRespawns[i].at) {
+      const r = G.kitRespawns.splice(i, 1)[0];
+      G.kits.push({ id: Date.now() + Math.random(), x: r.x, y: r.y, at: now });
+    }
+  }
+  if (G.kits.length + G.kitRespawns.length < 3) scheduleKitRespawn(now);
 }
 function tryDeployMine() {
   if (MP.active) { mpRequestMine(); return; }
@@ -800,11 +892,12 @@ function tryDeployMine() {
   if (G.mineCount <= 0) { say("No landmines left — resupply from a drop or repair kit."); return; }
   G.mineCount--;
   sfx.mineDeploy();
-  deployMine(p.x - Math.cos(p.hull) * 46, p.y - Math.sin(p.hull) * 46, G.team);
-  say("Landmine deployed (" + G.mineCount + " left). Enemy tanks will trigger it; yours won't.");
+  const spot = mineDeploySpot(p);
+  deployMine(spot.x, spot.y, G.team);
+  say("Landmine deployed (" + G.mineCount + " left) — arming… enemy tanks will trigger it; yours won't.");
 }
 function dropKit(x, y) {
-  G.kits.push({ id: Date.now() + Math.random(), x: clamp(x, 60, WORLD.w - 60), y: clamp(y, CURMAP.kitMinY, WORLD.h - 60) });
+  G.kits.push({ id: Date.now() + Math.random(), x: clamp(x, 60, WORLD.w - 60), y: clamp(y, CURMAP.kitMinY, WORLD.h - 60), at: performance.now() });
   if (G.kits.length > 9) G.kits.splice(0, G.kits.length - 9);
 }
 function hurtPlayer(rawDmg, attackerTeam, crit, fromX, fromY) {
@@ -1043,24 +1136,18 @@ function updatePlayer(dt, now, inp) {
   const boost = (keys.has("ShiftLeft") || keys.has("ShiftRight") || padBoost ? 1.35 : 1)
     * engineMult() * (G.playerCarrying ? 0.82 : 1) * (G.weather === "rain" ? 0.94 : 1)
     * terrainFactor(p.x, p.y) * slopeFactor(p.x, p.y, p.hull);
+  const prevPX = p.x, prevPY = p.y;
   if (joy.active && Math.hypot(joy.x, joy.y) > 0.12) {
+    /* joystick picks a heading; the tracks drive the hull there —
+       no more sideways sliding along the stick direction */
     const want = G.chaseAngle + Math.atan2(joy.x, -joy.y);
-    p.hull = angleLerp(p.hull, want, dt * tank.turn * 2.2);
-    const mag = Math.min(1, Math.hypot(joy.x, joy.y));
-    const sp = tank.speed * boost * mag * Math.max(0.25, Math.cos(angleDiff(p.hull, want)));
-    p.x += Math.cos(want) * sp * dt;
-    p.y += Math.sin(want) * sp * dt;
-    p.speed = sp;
+    driveStep(p, tank, dt, { boost, joyWant: want, joyMag: Math.min(1, Math.hypot(joy.x, joy.y)) });
   } else {
     const throttle = clamp(((keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0)) - padDriveY, -1, 1);
     const turnIn = clamp(((keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0)) + padDriveX, -1, 1);
-    p.hull += turnIn * tank.turn * dt * (throttle < 0 ? -1 : 1);
-    const target = throttle * tank.speed * boost * (throttle < 0 ? 0.55 : 1);
-    p.speed += (target - p.speed) * Math.min(1, dt * 3.2);
-    p.x += Math.cos(p.hull) * p.speed * dt;
-    p.y += Math.sin(p.hull) * p.speed * dt;
+    driveStep(p, tank, dt, { boost, throttle, turn: turnIn });
   }
-  collideCircle(p, 26); /* tank-tank separation runs after all movement */
+  driveCollide(p, dt, prevPX, prevPY); /* tank-tank separation runs after all movement */
   /* turret aim with strong assist */
   const settleRange = (dist) => {
     if (now < G.rangeOverrideUntil) return;
@@ -1195,6 +1282,7 @@ function updateBots(dt, now) {
         bot.protectUntil = now + 2500;
         bot.hull = spawnHull(bot.team);
         bot.turret = bot.hull;
+        driveReset(bot, sp.x, sp.y, bot.hull);
       }
       continue;
     }
@@ -1313,9 +1401,9 @@ function updateBots(dt, now) {
     const aheadX = bot.x + Math.cos(want) * 78, aheadY = bot.y + Math.sin(want) * 78;
     const probeBlocked = (ang, dist) => {
       const px = bot.x + Math.cos(ang) * dist, py = bot.y + Math.sin(ang) * dist;
-      return pointBlocked(px, py, 24);
+      return pointBlocked(px, py, 20);
     };
-    let blocked = probeBlocked(want, 82) || probeBlocked(want, 48);
+    let blocked = probeBlocked(want, 84) || probeBlocked(want, 48);
     for (const m of G.mines) {
       if (m.team !== bot.team && dist2(bot.x, bot.y, m.x, m.y) < 120) {
         want = Math.atan2(bot.y - m.y, bot.x - m.x);
@@ -1323,43 +1411,59 @@ function updateBots(dt, now) {
       }
     }
     if (blocked) {
-      /* steer around whichever side is actually clear; flip if stuck */
-      const leftFree = !probeBlocked(want - 1.05, 86);
-      const rightFree = !probeBlocked(want + 1.05, 86);
-      if (leftFree && !rightFree) want -= 1.05;
-      else if (rightFree && !leftFree) want += 1.05;
-      else want += bot.strafe * 1.15;
+      /* steer around whichever side is actually clear (smallest detour
+         that is free); flip preference if stuck against a corner */
+      let bestOff = null, bestScore = 1e9;
+      for (const off of [0.5, -0.5, 0.95, -0.95, 1.45, -1.45]) {
+        if (probeBlocked(want + off, 86)) continue;
+        const score = Math.abs(off) + (Math.sign(off) === bot.strafe ? 0 : 0.12);
+        if (score < bestScore) { bestScore = score; bestOff = off; }
+      }
+      want += bestOff != null ? bestOff : bot.strafe * 1.15;
       bot.stuckT = (bot.stuckT || 0) + dt;
       if (bot.stuckT > 1.6) { bot.strafe *= -1; bot.stuckT = 0; }
     } else bot.stuckT = 0;
     if (bot.y < CURMAP.guardY && !bot.boss) want = Math.PI / 2;
-    const turnStep = bot.def.turn * dt * (bot.boss && bot.phase === 3 ? 1.35 : 1);
-    bot.hull += clamp(angleDiff(bot.hull, want), -turnStep, turnStep);
-    const align = Math.max(0.15, Math.cos(angleDiff(bot.hull, want)));
     const speedMult = (bot.personality === "recon" ? 1.18 : 1) * (bot.carrying ? 0.82 : 1)
       * (G.weather === "rain" ? 0.94 : 1) * terrainFactor(bot.x, bot.y)
-      * (bot.boss && bot.phase === 3 ? 1.3 : 1);
+      * (bot.boss && bot.phase === 3 ? 1.3 : 1) * slopeFactor(bot.x, bot.y, bot.hull);
     const atGoal = dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) < 46;
-    let sp = atGoal ? 0 : bot.def.speed * 0.82 * speedMult * align * slopeFactor(bot.x, bot.y, bot.hull);
-    if (moveGoal.reverse && target) {
+    const prevX = bot.x, prevY = bot.y;
+    if (bot._escapeT > 0) {
+      /* stuck escape: reverse out with a turn bias, then re-approach */
+      bot._escapeT -= dt;
+      driveStep(bot, bot.def, dt, { boost: speedMult, throttle: -0.85, turn: bot._escapeDir || 1, turnMode: "hull" });
+    } else if (moveGoal.reverse && target) {
       /* back away gun-first instead of turning tail */
       const faceWant = Math.atan2(target.y - bot.y, target.x - bot.x);
-      bot.hull += clamp(angleDiff(bot.hull, faceWant), -turnStep, turnStep);
-      sp = atGoal ? 0 : -bot.def.speed * 0.5 * speedMult;
+      driveStep(bot, bot.def, dt, {
+        boost: speedMult, speedScale: 0.92, throttle: atGoal ? 0 : -0.92,
+        turn: clamp(angleDiff(bot.hull, faceWant) * 1.9, -1, 1), turnMode: "hull",
+      });
+    } else {
+      const align = Math.cos(angleDiff(bot.hull, want));
+      let throttle = atGoal ? 0 : clamp(0.2 + align * 0.95, 0, 1);
+      if (blocked) throttle = Math.min(throttle, 0.42); /* ease off, don't grind the corner */
+      driveStep(bot, bot.def, dt, {
+        boost: speedMult, speedScale: 0.84, throttle,
+        turn: clamp(angleDiff(bot.hull, want) * 1.9, -1, 1), turnMode: "hull",
+      });
     }
-    const prevX = bot.x, prevY = bot.y;
-    bot.x += Math.cos(bot.hull) * sp * dt;
-    bot.y += Math.sin(bot.hull) * sp * dt;
-    collideCircle(bot, bot.boss ? 66 : 26);
-    bot.vx = dt > 0 ? (bot.x - prevX) / dt : 0;
-    bot.vy = dt > 0 ? (bot.y - prevY) / dt : 0;
+    driveCollide(bot, dt, prevX, prevY, bot.boss ? 60 : TANK_COLLIDE_R);
+    /* stuck detection: throttle applied but barely moving -> back out */
+    if (!(bot._escapeT > 0) && Math.abs(bot.throttle || 0) > 0.35 && Math.abs(bot.speed) > 34 &&
+        Math.hypot(bot.x - prevX, bot.y - prevY) < Math.abs(bot.speed) * dt * 0.22) {
+      bot._stuckFor = (bot._stuckFor || 0) + dt;
+      if (bot._stuckFor > 0.9) { bot._escapeT = 0.85; bot._escapeDir = bot.strafe || 1; bot._stuckFor = 0; }
+    } else bot._stuckFor = 0;
     updateHidden(bot, Math.hypot(bot.vx, bot.vy), now);
     /* mine deployment */
     bot.mineCooldown -= dt;
     if (bot.mineCooldown <= 0 && target && targetD < 620 &&
         (bot.personality === "tactical" || bot.personality === "defensive" || bot.personality === "recon")) {
       bot.mineCooldown = 26 + Math.random() * 22;
-      deployMine(bot.x - Math.cos(bot.hull) * 46, bot.y - Math.sin(bot.hull) * 46, bot.team);
+      const mSpot = mineDeploySpot(bot); deployMine(mSpot.x, mSpot.y, bot.team);
+      if (dist2(bot.x, bot.y, p.x, p.y) < 560) sfx.mineArm(bot.x, bot.y);
     }
     /* turret + firing */
     bot.reload = Math.max(0, bot.reload - dt);
@@ -1409,13 +1513,16 @@ function updateBots(dt, now) {
     } else {
       bot.turret = angleLerp(bot.turret, bot.hull, dt * 1.6);
     }
-    /* repair kit pickup */
+    /* repair station pickup: generous radius, heal over ~2.2s */
+    tickHealOver(bot, dt, now, false);
     for (let i = G.kits.length - 1; i >= 0; i--) {
       const k = G.kits[i];
-      if (dist2(bot.x, bot.y, k.x, k.y) < 44 && bot.hp < bot.maxHp) {
-        bot.hp = Math.min(bot.maxHp, bot.hp + bot.maxHp * 0.6);
+      if (dist2(bot.x, bot.y, k.x, k.y) < KIT_PICKUP_R && bot.hp < bot.maxHp) {
+        startHealOver(bot);
         G.kits.splice(i, 1);
-        floatText(bot.x, bot.y - 30, "✚", "#b7dd8f");
+        scheduleKitRespawn(now);
+        floatText(bot.x, bot.y - 30, "✚ REPAIRING", "#8fe063");
+        if (dist2(bot.x, bot.y, p.x, p.y) < 700) sfx.heal();
       }
     }
     /* heist crate pickup / extract */
@@ -1822,9 +1929,10 @@ function updateMode(dt, now) {
       }
       const want = Math.atan2(wp[1] - tr.y, wp[0] - tr.x);
       tr.angle = angleLerp(tr.angle, want, dt * 1.6);
-      tr.x += Math.cos(tr.angle) * 62 * dt;
-      tr.y += Math.sin(tr.angle) * 62 * dt;
-      collideCircle(tr, 24);
+      tr.speed = (tr.speed || 0) + clamp(62 - (tr.speed || 0), -90 * dt, 55 * dt);
+      tr.x += Math.cos(tr.angle) * tr.speed * dt;
+      tr.y += Math.sin(tr.angle) * tr.speed * dt;
+      collideCircle(tr, 22);
       if (tr.hp <= 0) { explode(tr.x, tr.y, true); say("🔥 A supply truck was destroyed!"); }
     }
     if (arrived >= 1 && G.trucks.every((t) => t.done || t.hp <= 0)) {
@@ -1894,7 +2002,7 @@ function updateMode(dt, now) {
   /* landmines trigger (friendly-safe) */
   for (let i = G.mines.length - 1; i >= 0; i--) {
     const m = G.mines[i];
-    if (now - m.at < 700) continue;
+    if (now < (m.armAt || m.at + MINE_ARM_MS)) continue; /* still arming */
     let triggered = false;
     for (const bot of G.bots) {
       if (bot.hp <= 0 || bot.team === m.team) continue;
@@ -1909,7 +2017,17 @@ function updateMode(dt, now) {
       say("💥 You drove over a landmine!");
       triggered = true;
     }
-    if (triggered) { G.mines.splice(i, 1); explode(m.x, m.y, true, { kind: "mine" }); }
+    if (triggered) {
+      G.mines.splice(i, 1);
+      explode(m.x, m.y, true, { kind: "mine" });
+      for (let j = 0; j < 16; j++) { /* dirt fountain */
+        const a = Math.random() * Math.PI * 2, sp = 30 + Math.random() * 90;
+        spawnP({ x: m.x, y: m.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 4,
+          vz: 150 + Math.random() * 190, life: 0, maxLife: 0.8 + Math.random() * 0.7,
+          size: 4 + Math.random() * 6, kind: "debris",
+          color: CURMAP.id === "desert" ? "#c9a05e" : "#6b5636" });
+      }
+    }
   }
   /* supply drops + repair kits (player) */
   for (let i = G.supplyDrops.length - 1; i >= 0; i--) {
@@ -1923,23 +2041,21 @@ function updateMode(dt, now) {
     }
   }
   if (!p.dead) {
+    tickHealOver(p, dt, now, true);
     for (let i = G.kits.length - 1; i >= 0; i--) {
       const k = G.kits[i];
-      if (dist2(p.x, p.y, k.x, k.y) < 48 && p.hp < p.maxHp) {
-        const healed = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * 0.6));
-        p.hp += healed;
+      if (dist2(p.x, p.y, k.x, k.y) < KIT_PICKUP_R && p.hp < p.maxHp) {
+        const total = startHealOver(p);
         G.kits.splice(i, 1);
+        scheduleKitRespawn(now);
         resupply(false);
-        say("✚ Repair kit: +" + healed + " HP (" + Math.round(p.hp) + "/" + p.maxHp + ") · ammo + mines resupplied");
-        floatText(p.x, p.y - 36, "+" + healed + " HP", "#b7dd8f");
+        say("✚ Repair station: restoring +" + Math.min(total, Math.round(p.maxHp - p.hp)) +
+          " HP over ~2s · ammo + mines resupplied");
+        floatText(p.x, p.y - 40, "✚ REPAIRING", "#8fe063");
         sfx.heal();
       }
     }
-    /* keep 3 kits on the field */
-    if (G.kits.length < 3 && Math.random() < dt * 0.12) {
-      const spot = KIT_SPOTS[Math.floor(Math.random() * KIT_SPOTS.length)];
-      G.kits.push({ id: Date.now() + Math.random(), x: spot[0], y: spot[1] });
-    }
+    processKitRespawns(now);
   }
   G.smokes = G.smokes.filter((sm) => sm.until > now);
 }

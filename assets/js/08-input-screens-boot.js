@@ -546,7 +546,8 @@ window.__tankTest = {
     showScreen, screen: () => currentScreen,
     playerHidden: () => !!(G.player && G.player.hidden),
     teleportPlayer: (x, y, hull) => { if (G.player) { G.player.x = x; G.player.y = y; G.player.speed = 0;
-      if (hull != null) { G.player.hull = hull; G.player.turret = hull; } } },
+      if (hull != null) { G.player.hull = hull; G.player.turret = hull; }
+      driveReset(G.player, x, y, G.player.hull); } },
     damageObstacleAt: (x, y, dmg) => {
       let best = -1, bd = 1e9;
       OBSTACLES.forEach((o, oi) => {
@@ -573,6 +574,22 @@ window.__tankTest = {
     setWeather: (w) => { G.weather = w; G.weatherUntil = performance.now() + 600000; },
     barrels: () => G.barrels.map((b) => ({ x: b.x, y: b.y, dead: b.dead })),
     kits: () => G.kits.map((k) => ({ x: k.x, y: k.y })),
+    kitRespawns: () => (G.kitRespawns || []).map((r) => ({ x: r.x, y: r.y, inMs: Math.max(0, Math.round(r.at - performance.now())) })),
+    mines: () => G.mines.map((m) => ({ x: Math.round(m.x), y: Math.round(m.y), team: m.team,
+      ownerId: m.ownerId, friendly: mineFriendly(m),
+      armInMs: Math.max(0, Math.round((m.armAt || 0) - performance.now())) })),
+    props: () => ({ total: (CURMAP.props || []).length,
+      byQuality: [0, 1, 2].map((q) => propsForQuality(CURMAP, q).length),
+      types: [...new Set((CURMAP.props || []).map((p) => p.type))] }),
+    playerDrive: () => G.player ? {
+      speed: Math.round(G.player.speed || 0), turnRate: Math.round((G.player.turnRate || 0) * 1000) / 1000,
+      trackL: Math.round(G.player.trackL || 0), trackR: Math.round(G.player.trackR || 0),
+      treadL: Math.round(G.player.treadL || 0), treadR: Math.round(G.player.treadR || 0),
+      latSlip: Math.round((G.player.latSlip || 0) * 10) / 10,
+      pitch: Math.round((G.player.pitch || 0) * 1000) / 1000,
+      roll: Math.round((G.player.roll || 0) * 1000) / 1000,
+      healing: !!G.player.healOver,
+    } : null,
     structures: () => G.structures.map((st) => ({ kind: st.kind, team: st.team, hp: st.hp, x: st.x, y: st.y })),
     crates: () => G.crates.map((c) => ({ x: c.x, y: c.y, home: c.home, state: c.state })),
     trucks: () => G.trucks.map((t) => ({ x: Math.round(t.x), y: Math.round(t.y), hp: Math.round(t.hp), done: t.done })),
@@ -580,12 +597,80 @@ window.__tankTest = {
     botsPos: () => G.bots.map((b) => ({ name: b.name, team: b.team, x: Math.round(b.x), y: Math.round(b.y), hp: Math.round(b.hp), boss: !!b.boss })),
   },
   hurtPlayerForTest: (dmg, crit) => { if (G.player) { G.player.protectUntil = 0; hurtPlayer(dmg, G.enemy, !!crit); } },
+  drive: {
+    /* simulate the shared tracked-drive model on a dummy tank */
+    simulate: (tankId) => {
+      const def = tankById(tankId || settings.tankId || "sherman");
+      const dt = 1 / 60;
+      const mk = () => driveReset({ x: 1200, y: 820, hull: 0, turret: 0, def, scale: 1 }, 1200, 820, 0);
+      /* accelerate 3s, then coast to stop */
+      const e = mk();
+      let t90 = null;
+      for (let i = 0; i < 180; i++) {
+        driveStep(e, def, dt, { throttle: 1, turn: 0 });
+        if (t90 == null && e.speed > def.speed * 0.9) t90 = Math.round(i * dt * 100) / 100;
+      }
+      const topSpeed = Math.round(e.speed);
+      const stopX = e.x;
+      let stopT = 0;
+      for (let i = 0; i < 240 && Math.abs(e.speed) > 0.5; i++) { driveStep(e, def, dt, { throttle: 0, turn: 0 }); stopT += dt; }
+      const stopDist = Math.round(e.x - stopX);
+      /* pivot turn rate vs moving turn rate + per-track speeds */
+      const piv = mk();
+      for (let i = 0; i < 90; i++) driveStep(piv, def, dt, { throttle: 0, turn: 1 });
+      const mov = mk();
+      for (let i = 0; i < 180; i++) driveStep(mov, def, dt, { throttle: 1, turn: 0 });
+      for (let i = 0; i < 90; i++) driveStep(mov, def, dt, { throttle: 1, turn: 1 });
+      /* lateral grip: shove sideways, measure residual slip */
+      const lat = mk();
+      lat.vx = 0; lat.vy = 130; /* pure sideways velocity, hull east */
+      let maxLatAfter = 0;
+      for (let i = 0; i < 30; i++) {
+        driveStep(lat, def, dt, { throttle: 0, turn: 0 });
+        if (i > 8) maxLatAfter = Math.max(maxLatAfter, Math.abs(lat.latSlip));
+      }
+      return {
+        tank: def.id, defSpeed: def.speed, defTurn: def.turn,
+        topSpeed, timeTo90Pct: t90,
+        stopDist, stopTime: Math.round(stopT * 100) / 100,
+        pivotTurnRate: Math.round(piv.turnRate * 1000) / 1000,
+        movingTurnRate: Math.round(mov.turnRate * 1000) / 1000,
+        pivotTrackL: Math.round(piv.trackL), pivotTrackR: Math.round(piv.trackR),
+        movingTrackL: Math.round(mov.trackL), movingTrackR: Math.round(mov.trackR),
+        movingSpeedInTurn: Math.round(mov.speed),
+        treadDiffInTurn: Math.round(mov.treadL - mov.treadR),
+        lateralSlipAfterShove: Math.round(maxLatAfter * 10) / 10,
+        lateralDriftTotal: Math.round(Math.abs(lat.y - 820) * 10) / 10,
+      };
+    },
+    routeClearance: (mapId) => {
+      const map = mapId ? MAPS[mapId] : CURMAP;
+      const solids = map.obstacles.filter((o) => SOLID_KINDS.has(o.kind));
+      return map.routes.map((route) => {
+        let min = 1e9;
+        for (let i = 0; i < route.pts.length - 1; i++) {
+          const [ax, ay] = route.pts[i], [bx, by] = route.pts[i + 1];
+          const steps = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 5));
+          for (let s = 0; s <= steps; s++) {
+            const x = ax + (bx - ax) * s / steps, y = ay + (by - ay) * s / steps;
+            for (const o of solids) {
+              const dx = Math.max(o.x - x, 0, x - (o.x + o.w));
+              const dy = Math.max(o.y - y, 0, y - (o.y + o.h));
+              const d = Math.hypot(dx, dy);
+              if (d < min) min = d;
+            }
+          }
+        }
+        return { id: route.id, role: route.role, minClearance: Math.round(min * 10) / 10 };
+      });
+    },
+  },
   tactical: {
     routes: () => (CURMAP.routes || []).map((r) => ({ id: r.id, role: r.role, name: r.name, pts: r.pts })),
     elevationAt, hullDownFactor, lineOfSight, separateTanks, pointBlocked,
     glStats: () => GL3D.stats(),
-    setBot: (i, x, y, hull) => { const b = G.bots[i]; if (b) { b.x = x; b.y = y; if (hull != null) { b.hull = hull; b.turret = hull; } } },
-    setPlayer: (x, y, hull, speed) => { const pl = G.player; if (pl) { pl.x = x; pl.y = y; if (hull != null) { pl.hull = hull; pl.turret = hull; G.chaseAngle = hull; } if (speed != null) pl.speed = speed; } },
+    setBot: (i, x, y, hull) => { const b = G.bots[i]; if (b) { b.x = x; b.y = y; if (hull != null) { b.hull = hull; b.turret = hull; } driveReset(b, x, y, b.hull); } },
+    setPlayer: (x, y, hull, speed) => { const pl = G.player; if (pl) { pl.x = x; pl.y = y; if (hull != null) { pl.hull = hull; pl.turret = hull; G.chaseAngle = hull; } driveReset(pl, x, y, pl.hull); if (speed != null) pl.speed = speed; } },
     /* fast-forward a solo match, sampling engagement distances */
     simulate: (seconds) => {
       const dt = 1 / 30, steps = Math.round(seconds / dt);

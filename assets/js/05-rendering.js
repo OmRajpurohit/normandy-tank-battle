@@ -353,10 +353,27 @@ const GL3D = (() => {
   const tfStack = [];
   function tfPush(o, x, y, z) { tfStack.push(TF); TF = { o, x, y, z }; }
   function tfPop() { TF = tfStack.pop(); }
-  function tfAt(x, y, angle) { /* game coords + hull angle */
-    const f = [Math.cos(angle), 0, Math.sin(angle)];
-    const r = [-Math.sin(angle), 0, Math.cos(angle)];
-    return { o:[x, elevationAt(x, y), y], x:f, y:[0,1,0], z:r };
+  function tfAt(x, y, angle, pitch, roll) { /* game coords + hull angle + body pitch/roll */
+    const cp = Math.cos(pitch || 0);
+    const f = [Math.cos(angle) * cp, Math.sin(pitch || 0), Math.sin(angle) * cp];
+    const r0 = [-Math.sin(angle), 0, Math.cos(angle)];
+    const up0 = vnorm(vcross(r0, f));
+    const cr = Math.cos(roll || 0), sr = Math.sin(roll || 0);
+    const r = [r0[0] * cr + up0[0] * sr, r0[1] * cr + up0[1] * sr, r0[2] * cr + up0[2] * sr];
+    const up = vnorm(vcross(r, f));
+    return { o:[x, elevationAt(x, y), y], x:f, y:up, z:r };
+  }
+  /* track box whose tread texture scrolls with that track's ground
+     travel, so tread speed matches ground speed exactly per side */
+  function trackBox(cx, cy, cz, sx, sy, sz, col, tread) {
+    const x0=cx-sx/2, x1=cx+sx/2, y0=cy-sy/2, y1=cy+sy/2, z0=cz-sz/2, z1=cz+sz/2;
+    const us=26, u0=(tread||0)/us, u1=(sx+(tread||0))/us;
+    quad("track",[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],col,[u0,0,u1,sy/us]);
+    quad("track",[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],col,[u1,0,u0,sy/us]);
+    quad("track",[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],col,[0,0,sz/us,sy/us]);
+    quad("track",[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],col,[0,0,sz/us,sy/us]);
+    quad("track",[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],col,[u0,0,u1,sz/us]);
+    quad("track",[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],col,[u0,0,u1,sz/us]);
   }
   function tfLocal(o, ax, ay, az) {
     const P = (v) => [
@@ -574,6 +591,9 @@ const GL3D = (() => {
   }
   function buildStatic() {
     const desert = CURMAP.id === "desert";
+    /* props/tuft density captured at build time; Auto quality flips
+       during a match must not trigger a full static rebuild hitch */
+    const SQ = settings.quality === "low" ? 0 : settings.quality === "high" ? 2 : Q.level;
     seed = desert ? 19910117 : 19440606;
     SET = { _dyn:false };
     TF = { o:[0,0,0], x:[1,0,0], y:[0,1,0], z:[0,0,1] };
@@ -705,7 +725,7 @@ const GL3D = (() => {
     /* ground decor: tufts / dry shrubs + fences */
     const decor = GROUND_DECOR;
     if (decor) {
-      const tuftN = Math.min(decor.tufts.length, 220);
+      const tuftN = Math.min(decor.tufts.length, SQ >= 2 ? 220 : SQ === 1 ? 140 : 70);
       for (let i=0;i<tuftN;i++){
         const t=decor.tufts[i];
         if (pointBlocked(t.x,t.y,6)) continue;
@@ -730,6 +750,9 @@ const GL3D = (() => {
         tfPop();
       }
     }
+    /* small detail props all over the map (merged, quality-gated,
+       non-blocking — placement already keeps lanes/routes clear) */
+    for (const prop of propsForQuality(CURMAP, SQ)) buildProp(prop, desert);
     /* upload */
     for (const m of staticMeshes) gl.deleteBuffer(m.buf);
     staticMeshes = [];
@@ -743,6 +766,127 @@ const GL3D = (() => {
       staticMeshes.push({ mat:name, buf, count:b.count() });
     }
     SET = null;
+  }
+  function buildProp(pr, desert) {
+    const s = pr.s, base = terrainHeight(pr.x, pr.y, desert);
+    const v = pr.v;
+    tfPush([pr.x, base, pr.y],
+      [Math.cos(pr.ang), 0, Math.sin(pr.ang)], [0, 1, 0], [-Math.sin(pr.ang), 0, Math.cos(pr.ang)]);
+    const stoneC = desert ? [0.82, 0.72, 0.58, 1] : [0.68, 0.68, 0.64, 1];
+    switch (pr.type) {
+      case "pebble":
+        sphere("rock", 0, 1.6 * s, 0, 5 * s, 3 * s, 4 * s, 6, 3, stoneC, 0.45, 30);
+        sphere("rock", 6 * s, 1.2 * s, 3 * s, 3.4 * s, 2.2 * s, 3 * s, 6, 3, stoneC, 0.45, 26);
+        sphere("rock", -5 * s, 1 * s, -3 * s, 2.8 * s, 1.8 * s, 2.4 * s, 6, 3, stoneC, 0.45, 24);
+        break;
+      case "grass": case "drygrass": case "flower": {
+        const h = 11 * s, col = desert ? [0.78, 0.72, 0.46, 1] : [0.66, 0.84, 0.5, 1];
+        quad("foliage", [-7 * s, 0, 0], [7 * s, 0, 0], [7 * s, h, 0], [-7 * s, h, 0], col);
+        quad("foliage", [0, 0, -7 * s], [0, 0, 7 * s], [0, h, 7 * s], [0, h, -7 * s], col);
+        if (pr.type === "flower") {
+          const fc = v < 0.4 ? [0.98, 0.86, 0.42, 1] : v < 0.75 ? [0.94, 0.55, 0.6, 1] : [0.96, 0.95, 0.9, 1];
+          for (let i = 0; i < 4; i++)
+            sphere("plain", (hash(pr.x, i) - 0.5) * 13 * s, h * (0.75 + hash(i, pr.y) * 0.3),
+              (hash(i, pr.x) - 0.5) * 13 * s, 1.7 * s, 1.7 * s, 1.7 * s, 5, 3, fc, 0, 10);
+        }
+        break;
+      }
+      case "shrub": case "dryshrub": {
+        const col = desert ? [0.66, 0.62, 0.42, 1] : [0.5, 0.66, 0.42, 1];
+        sphere("foliage", 0, 6.5 * s, 0, 11 * s, 7 * s, 11 * s, 7, 4, col, 0.36, 30);
+        sphere("foliage", 7 * s, 4.5 * s, 4 * s, 7 * s, 5 * s, 7 * s, 6, 3, col, 0.36, 26);
+        cyl("wood", 0, 3 * s, 0, 1.4 * s, 1 * s, 7 * s, 5, [0.7, 0.62, 0.52, 1], 14, false);
+        break;
+      }
+      case "crate":
+        box("wood", 0, 6.5 * s, 0, 13 * s, 13 * s, 13 * s, [0.92, 0.86, 0.76, 1], 24);
+        box("wood", 0, 13.8 * s, 0, 14 * s, 2 * s, 14 * s, [0.84, 0.78, 0.68, 1], 24);
+        box("plain", 0, 8 * s, 6.8 * s, 9 * s, 3.4 * s, 0.7, [0.62, 0.58, 0.5, 1], 16);
+        if (v > 0.55) box("wood", 11 * s, 4.5 * s, 5 * s, 9 * s, 9 * s, 9 * s, [0.88, 0.82, 0.72, 1], 22);
+        break;
+      case "barrel": { /* plain supply barrel — muted, no warning band (not explosive) */
+        const col = v < 0.5 ? [0.52, 0.58, 0.52, 1] : [0.58, 0.6, 0.62, 1];
+        cyl("metal", 0, 9 * s, 0, 6.4 * s, 6.4 * s, 18 * s, 9, col, 24);
+        cyl("dark", 0, 18.4 * s, 0, 5.6 * s, 5.6 * s, 1.4 * s, 9, [0.4, 0.42, 0.4, 1], 18);
+        cyl("metal", 0, 5 * s, 0, 6.7 * s, 6.7 * s, 1.8 * s, 9, col, 20, false);
+        break;
+      }
+      case "sandpile":
+        for (let i = 0; i < 5; i++)
+          sphere("dirt", ((i % 3) - 1) * 7 * s, 3.4 * s + (i > 2 ? 3.6 * s : 0), (i > 2 ? 0 : 2) * s,
+            7.5 * s, 3.6 * s, 5.4 * s, 6, 3, [0.95, 0.89, 0.75, 1], 0.12, 24);
+        break;
+      case "sign":
+        cyl("wood", 0, 11 * s, 0, 1.5 * s, 1.2 * s, 22 * s, 6, [0.8, 0.74, 0.66, 1], 16, false);
+        box("plain", 0, 19 * s, 0, 17 * s, 8 * s, 1.2, [0.9, 0.87, 0.78, 1], 18);
+        box("plain", 0, 19 * s, 0.8, 13 * s, 2.2 * s, 0.6, [0.35, 0.36, 0.34, 1], 14);
+        break;
+      case "fence":
+        for (const fx of [-15, 0, 15]) box("wood", fx * s, 8 * s, 0, 3.4 * s, 16 * s, 3.4 * s, [0.88, 0.83, 0.76, 1], 20);
+        box("wood", 0, 13 * s, 0, 34 * s, 2.6 * s, 1.8 * s, [0.9, 0.85, 0.78, 1], 30);
+        box("wood", 0, 6.5 * s, 0, 34 * s, 2.6 * s, 1.8 * s, [0.85, 0.8, 0.74, 1], 30);
+        break;
+      case "rubble":
+        for (let i = 0; i < 4; i++)
+          sphere("concrete", (hash(pr.x, i) - 0.5) * 17 * s, 2.6 * s, (hash(i, pr.y) - 0.5) * 15 * s,
+            (4.5 + hash(i, 3) * 4) * s, 3.2 * s, 4 * s, 6, 3, [0.66, 0.64, 0.6, 1], 0.5, 28);
+        tfLocal([3 * s, 4 * s, -2 * s], ...rotZ(0.22));
+        box("concrete", 0, 0, 0, 15 * s, 3 * s, 9 * s, [0.7, 0.68, 0.64, 1], 28);
+        tfPop();
+        break;
+      case "crater":
+        disc("dirt", 0, 0.5, 0, 15 * s, [0.52, 0.46, 0.38, 1], 14);
+        ringFlat("dirt", 0, 0.9, 0, 13 * s, 19 * s, [0.68, 0.6, 0.5, 1], 14);
+        sphere("dirt", 13 * s, 1.6 * s, 6 * s, 5 * s, 2.6 * s, 4 * s, 6, 3, [0.72, 0.64, 0.52, 1], 0.4, 24);
+        break;
+      case "debris":
+        for (let i = 0; i < 3; i++) {
+          tfLocal([(hash(pr.x, i) - 0.5) * 14 * s, 1.6 * s, (hash(i, pr.y) - 0.5) * 12 * s],
+            ...rotY(hash(i, pr.x) * 3));
+          box(i ? "wood" : "metal", 0, 0, 0, (8 + hash(i, 5) * 7) * s, 2.6 * s, 3.4 * s,
+            [0.72, 0.68, 0.62, 1], 20);
+          tfPop();
+        }
+        break;
+      case "bottles":
+        for (let i = 0; i < 4; i++) {
+          const bx = (hash(pr.x, i) - 0.5) * 11 * s, bz = (hash(i, pr.y) - 0.5) * 10 * s;
+          cyl("plain", bx, 3.2 * s, bz, 1.5 * s, 1.1 * s, 6.4 * s, 6,
+            i % 2 ? [0.42, 0.58, 0.4, 1] : [0.55, 0.44, 0.3, 1], 10);
+        }
+        cyl("metal", 6 * s, 2.4 * s, 4 * s, 2.2 * s, 2.2 * s, 4.8 * s, 7, [0.78, 0.8, 0.82, 1], 12);
+        break;
+      case "log":
+        tfLocal([0, 4.6 * s, 0], ...rotZ(Math.PI / 2));
+        cyl("wood", 0, 0, 0, 4.6 * s, 4 * s, 30 * s, 8, [0.8, 0.74, 0.66, 1], 26);
+        tfPop();
+        cyl("wood", 13 * s, 3.4 * s, 8 * s, 5 * s, 5.4 * s, 6.8 * s, 8, [0.86, 0.8, 0.7, 1], 22);
+        break;
+      case "pot":
+        cyl("sandstonePlain", 0, 5 * s, 0, 4.2 * s, 6 * s, 10 * s, 9, [0.94, 0.82, 0.68, 1], 22);
+        cyl("sandstonePlain", 0, 10.6 * s, 0, 6.6 * s, 6.6 * s, 1.8 * s, 9, [0.9, 0.78, 0.64, 1], 20, false);
+        if (v > 0.5) cyl("sandstonePlain", 10 * s, 3.6 * s, 4 * s, 3.2 * s, 4.6 * s, 7.2 * s, 8, [0.92, 0.8, 0.66, 1], 20);
+        break;
+      case "tyre":
+        cyl("dark", 0, 3.4 * s, 0, 7.4 * s, 7.4 * s, 6.8 * s, 11, [0.24, 0.24, 0.25, 1], 22);
+        disc("plain", 0, 7 * s, 0, 4.4 * s, [0.42, 0.43, 0.44, 1], 11);
+        break;
+      case "pallet":
+        for (let i = 0; i < 4; i++)
+          box("wood", 0, 3.4 * s, (i - 1.5) * 5.2 * s, 20 * s, 1.8 * s, 4 * s, [0.9, 0.85, 0.76, 1], 26);
+        for (const fx of [-8, 0, 8]) box("wood", fx * s, 1.4 * s, 0, 3.4 * s, 2.8 * s, 19 * s, [0.84, 0.79, 0.7, 1], 22);
+        break;
+      case "ruts": {
+        const col = [0.12, 0.1, 0.08, 0.3];
+        for (const sd of [-1, 1])
+          quad("soft", [-24 * s, 0.45, sd * 13 * s - 2.8 * s], [24 * s, 0.45, sd * 13 * s - 2.8 * s],
+            [24 * s, 0.45, sd * 13 * s + 2.8 * s], [-24 * s, 0.45, sd * 13 * s + 2.8 * s], col);
+        break;
+      }
+      default:
+        sphere("rock", 0, 2 * s, 0, 5 * s, 3 * s, 4 * s, 6, 3, stoneC, 0.45, 28);
+    }
+    tfPop();
   }
   function buildRubble(o, desert) {
     const cx=o.x+o.w/2, cy=o.y+o.h/2, base=terrainHeight(cx,cy,desert);
@@ -1041,18 +1185,37 @@ const GL3D = (() => {
     const baseY = elevationAt(x, y);
     /* contact shadow blob (grounds the tank even without shadow map) */
     disc("soft", x, baseY+0.7, y, L*0.62, [0,0,0,0.34], 18);
-    const t0 = tfAt(x, y, hullA);
+    const ent = opts.ent || null;
+    const pitch = ent ? (ent.pitch || 0) : 0, roll = ent ? (ent.roll || 0) : 0;
+    const t0 = tfAt(x, y, hullA, pitch, roll);
     tfPush(t0.o, t0.x, t0.y, t0.z);
-    /* tracks + wheels */
+    /* tracks + wheels: tread scroll + wheel spin matched to each
+       track's ground travel (left/right differ in turns) */
     const wh = WHEELS[def.id] || { n:6, r:3.6 };
     for (const sd of [-1,1]) {
-      box("track",0,7.5*scale,sd*(W/2-1),L*1.02,15*scale,11*scale,[0.85,0.82,0.78,1],26);
+      const tread = ent ? (sd < 0 ? (ent.treadL || 0) : (ent.treadR || 0)) : 0;
+      trackBox(0,7.5*scale,sd*(W/2-1),L*1.02,15*scale,11*scale,[0.85,0.82,0.78,1],tread);
       box("dark",0,15.6*scale,sd*(W/2-1),L*0.98,2.2*scale,12.4*scale,dark,30); /* fender */
+      if (detail) { /* tread cleats marching along the outer track face */
+        const spacing = L / 7;
+        for (let i = 0; i < 7; i++) {
+          const cx = -L / 2 + (((i * spacing - tread) % L) + L) % L;
+          box("dark", cx, 7.5 * scale, sd * (W / 2 + 4.9 * scale),
+            3.4 * scale, 12.5 * scale, 1.5 * scale, [0.34, 0.33, 0.31, 1], 14);
+        }
+      }
       if (detail) for (let i=0;i<wh.n;i++){
         const wx=-L/2+8*scale+i*(L-16*scale)/Math.max(1,wh.n-1);
         tfLocal([wx,6.4*scale,sd*(W/2+4.6*scale)],...rotX(Math.PI/2));
         cyl("dark",0,0,0,wh.r*scale,wh.r*scale,2.2*scale,9,tint(darkHex,1.9),16);
         cyl("plain",0,0,0,wh.r*0.38*scale,wh.r*0.38*scale,2.6*scale,7,body,12);
+        /* spokes spin at exactly tread speed / wheel radius */
+        const spin = -tread / Math.max(1, wh.r * scale);
+        for (let sp2 = 0; sp2 < 3; sp2++) {
+          tfLocal([0,0,0],...rotY(spin + sp2 * Math.PI * 2 / 3));
+          box("plain",wh.r*0.52*scale,0,0,wh.r*1.05*scale,2.9*scale,1.7*scale,tint(darkHex,2.3),10);
+          tfPop();
+        }
         tfPop();
       }
       /* side skirt hints on heavies */
@@ -1083,7 +1246,7 @@ const GL3D = (() => {
     tfPop();
     /* turret (own rotation, recoil offset) */
     const recoil = opts.recoilAt ? Math.max(0, 1-(performance.now()-opts.recoilAt)/260) : 0;
-    const tt = tfAt(x, y, turretA);
+    const tt = tfAt(x, y, turretA, pitch, roll);
     tfPush([tt.o[0], tt.o[1]+20*scale, tt.o[2]], tt.x, tt.y, tt.z);
     const R = def.turretR*scale;
     const turretH = 13*scale;
@@ -1210,20 +1373,66 @@ const GL3D = (() => {
       disc("soft",sc.x,elevationAt(sc.x,sc.y)+0.9,sc.y,sc.r,[0.08,0.07,0.06,0.5],16);
     for (const m of G.trackMarks) {
       const a=m.angle, fx=Math.cos(a), fy=Math.sin(a), rx=-fy, ry=fx;
+      const scrub=m.scrub||0, halfW=5+scrub*3.2;
+      const alpha=Math.min(0.55,(0.3+scrub*0.3)*m.life);
       for (const sd of [-1,1]) {
         const x=m.x+rx*sd*16, y=m.y+ry*sd*16;
         tfPush([x,elevationAt(x,y)+0.8,y],[fx,0,fy],[0,1,0],[rx,0,ry]);
-        quad("soft",[-13,0,-5],[13,0,-5],[13,0,5],[-13,0,5],[0.1,0.09,0.07,0.34*m.life]);
+        quad("soft",[-13,0,-halfW],[13,0,-halfW],[13,0,halfW],[-13,0,halfW],[0.1,0.09,0.07,alpha]);
         tfPop();
       }
     }
     /* kits, crates, barrels, mines, drops */
     for (const k of G.kits) {
-      const bob=Math.sin(now/420+k.x)*2.4, by=elevationAt(k.x,k.y);
-      box("plain",k.x,by+11+bob,k.y,17,13,17,[0.92,0.94,0.9,1],20);
-      box("plain",k.x,by+11+bob,k.y,18.4,4.6,6,[0.3,0.72,0.24,1],16);
-      box("plain",k.x,by+11+bob,k.y,6,4.6,18.4,[0.3,0.72,0.24,1],16);
-      ringFlat("glow",k.x,by+1.2,k.y,17,21,[0.45,0.9,0.35,0.55],24);
+      /* repair station: pad, glowing ring, light beam, crate with
+         green crosses, tools, beacon, floating +HP cross */
+      const by=elevationAt(k.x,k.y);
+      const pulse=0.5+0.5*Math.sin(now/380+k.x);
+      disc("plain",k.x,by+0.9,k.y,25,[0.8,0.84,0.78,1],20);
+      ringFlat("glow",k.x,by+1.4,k.y,23,27,[0.45,0.95,0.38,0.55+0.3*pulse],28);
+      const wave=((now/1100)+(k.x%97)/97)%1;
+      ringFlat("glow",k.x,by+1.6,k.y,27+wave*22,30+wave*22,[0.5,0.95,0.4,0.4*(1-wave)],28);
+      cyl("glow",k.x,by+52,k.y,8,12,104,10,[0.45,0.95,0.42,0.13+0.05*pulse],30,false);
+      const bob=Math.sin(now/460+k.x)*1.6;
+      box("plain",k.x,by+10+bob,k.y,21,16,21,[0.93,0.95,0.91,1],22);
+      box("plain",k.x,by+19+bob,k.y,23,3,23,[0.32,0.74,0.26,1],20);
+      const crossC=[0.26,0.78,0.24,1];
+      box("plain",k.x,by+20.8+bob,k.y,15,1.6,5,crossC,14);       /* top cross */
+      box("plain",k.x,by+20.8+bob,k.y,5,1.6,15,crossC,14);
+      for (const sd of [-1,1]) {                                  /* side crosses */
+        box("plain",k.x,by+10+bob,k.y+sd*10.9,11,3.8,0.9,crossC,12);
+        box("plain",k.x,by+10+bob,k.y+sd*10.9,3.8,11,0.9,crossC,12);
+        box("plain",k.x+sd*10.9,by+10+bob,k.y,0.9,3.8,11,crossC,12);
+        box("plain",k.x+sd*10.9,by+10+bob,k.y,0.9,11,3.8,crossC,12);
+      }
+      /* tools beside the crate: wrench, canister, spare track link */
+      tfPush([k.x+17,by+3,k.y+12],[0.8,0,0.6],[0,1,0],[-0.6,0,0.8]);
+      box("metal",0,0,0,15,2,3.4,[0.72,0.74,0.76,1],14);
+      cyl("metal",8,0,0,3.4,3.4,2.2,7,[0.78,0.8,0.82,1],12);
+      tfPop();
+      cyl("rust",k.x-17,by+7,k.y+11,5,5,14,8,[0.72,0.66,0.56,1],18);
+      box("dark",k.x-15,by+3,k.y-13,14,5,7,[0.36,0.35,0.33,1],16);
+      /* beacon pole with pulsing green light */
+      cyl("metal",k.x+19,by+17,k.y-15,1.3,1.3,34,6,[0.5,0.52,0.54,1],12,false);
+      sphere("glow",k.x+19,by+37,k.y-15,3.4+1.3*pulse,3.4+1.3*pulse,3.4+1.3*pulse,7,4,[0.5,1,0.45,0.9],0,10);
+      /* floating +HP cross */
+      const fy=by+62+Math.sin(now/400+k.x)*4.5;
+      box("glow",k.x,fy,k.y,23,7.5,7.5,[0.45,0.98,0.4,0.85],14);
+      box("glow",k.x,fy,k.y,7.5,23,7.5,[0.45,0.98,0.4,0.85],14);
+      box("glow",k.x,fy,k.y,8,8,8,[0.9,1,0.88,0.9],12);
+    }
+    for (const r of G.kitRespawns || []) {
+      /* respawn ghost: faint ring + progress segments + dim cross */
+      const by=elevationAt(r.x,r.y);
+      const prog=clamp(1-(r.at-now)/Math.max(1,(r.at-(r.from||r.at-14000))),0,1);
+      ringFlat("glow",r.x,by+1.3,r.y,22,25,[0.45,0.9,0.38,0.22],26);
+      for (let i=0;i<12;i++) {
+        if (i/12>prog) break;
+        const a=i/12*Math.PI*2;
+        box("glow",r.x+Math.cos(a)*27,by+2.4,r.y+Math.sin(a)*27,4.4,2.6,4.4,[0.5,0.98,0.42,0.8],10);
+      }
+      box("glow",r.x,by+16,r.y,15,5,5,[0.45,0.9,0.4,0.32],12);
+      box("glow",r.x,by+16,r.y,5,15,5,[0.45,0.9,0.4,0.32],12);
     }
     for (const cr of G.crates) {
       if (cr.state==="carried") continue;
@@ -1239,9 +1448,46 @@ const GL3D = (() => {
       cyl("plain",b.x,by+16,b.y,8.9,8.9,4,10,[0.85,0.36,0.2,1],20,false);
     }
     for (const m of G.mines) {
+      const friendly=mineFriendly(m);
+      const distP=p?dist2(m.x,m.y,p.x,p.y):0;
+      if (!friendly && distP>MINE_SPOT_R) continue; /* unspotted hostile mine stays hidden */
       const by=elevationAt(m.x,m.y);
-      cyl("dark",m.x,by+2.4,m.y,9,7.4,5,9,[0.36,0.38,0.34,1],18);
-      if (Math.sin(now/300+m.x)>0.4) sphere("glow",m.x,by+6,m.y,2.2,2.2,2.2,6,3,[1,0.3,0.2,0.9],0,10);
+      const age=now-(m.at||now);
+      const lift=age<360?Math.sin(age/360*Math.PI)*3.2:0;      /* deploy settle bounce */
+      const settle=0.82+0.18*Math.min(1,age/320);
+      const arming=now<(m.armAt||0);
+      const seedA=(m.seed||0)*1.7;
+      tfPush([m.x,by,m.y],[Math.cos(seedA),0,Math.sin(seedA)],[0,1,0],[-Math.sin(seedA),0,Math.cos(seedA)]);
+      /* dirt mound + buried edge */
+      disc("dirt",0,0.7,0,15.5*settle,desert?[0.78,0.66,0.48,1]:[0.5,0.44,0.34,1],14);
+      ringFlat("dirt",0,1.1,0,11*settle,15*settle,desert?[0.7,0.58,0.42,1]:[0.44,0.38,0.3,1],14);
+      /* disc body + pressure plate + cross grooves + bolts */
+      cyl("dark",0,2.6*settle+lift,0,10.5*settle,9.2*settle,5.2*settle,12,[0.34,0.37,0.3,1],20);
+      cyl("metal",0,5.6*settle+lift,0,6.4*settle,6.4*settle,1.9*settle,12,[0.46,0.48,0.42,1],16);
+      box("dark",0,6.7*settle+lift,0,11*settle,0.9,2.2*settle,[0.2,0.21,0.19,1],12);
+      box("dark",0,6.7*settle+lift,0,2.2*settle,0.9,11*settle,[0.2,0.21,0.19,1],12);
+      for (let i=0;i<4;i++) {
+        const a=i/4*Math.PI*2+0.78;
+        cyl("metal",Math.cos(a)*8.6*settle,5.4*settle+lift,Math.sin(a)*8.6*settle,
+          1.15*settle,1.15*settle,1.6*settle,6,[0.62,0.64,0.6,1],10);
+      }
+      /* warning stripe + team ring (green friendly / red hostile) */
+      cyl("plain",0,3.4*settle+lift,0,10.7*settle,10.7*settle,1.5*settle,12,
+        friendly?[0.85,0.88,0.8,1]:[0.82,0.3,0.22,1],18,false);
+      ringFlat("glow",0,1.5,0,12.6*settle,14.2*settle,
+        friendly?[0.45,0.95,0.4,0.75]:[1,0.32,0.22,0.8],20);
+      /* LED: fast amber while arming, slow team pulse once armed */
+      const ledOn=arming?Math.sin(now/68+(m.seed||0)*9)>0:Math.sin(now/620+(m.seed||0)*9)>0.25;
+      if (ledOn) {
+        const lc=arming?[1,0.72,0.25,0.95]:friendly?[0.5,1,0.45,0.95]:[1,0.3,0.2,0.95];
+        sphere("glow",4.6*settle,7.6*settle+lift,0,1.9,1.9,1.9,6,3,lc,0,10);
+      }
+      tfPop();
+      /* proximity warning ring for hostile mines */
+      if (!friendly && distP<195) {
+        const wp2=0.5+0.5*Math.sin(now/150);
+        ringFlat("glow",m.x,by+1.7,m.y,17+wp2*5,20+wp2*5,[1,0.3,0.2,0.55+0.35*wp2],22);
+      }
     }
     for (const d of G.supplyDrops) {
       const by=elevationAt(d.x,d.y);
@@ -1265,7 +1511,7 @@ const GL3D = (() => {
       buildTank(b.def,b.team,b.x,b.y,b.hull,b.turret,{
         scale:b.scale||(b.boss?2.25:1), boss:!!b.boss, color:b.color,
         recoilAt:b.recoilAt, shield:now<b.protectUntil, carrying:b.carrying,
-        detail:distP<1050,
+        detail:distP<1050, ent:b,
       });
       if (b.hp<b.maxHp*0.45 && qualityLevel()>0) {
         const by=elevationAt(b.x,b.y);
@@ -1277,10 +1523,10 @@ const GL3D = (() => {
     if (p && !p.dead) {
       buildTank(G.tank,G.team,p.x,p.y,p.hull,p.turret,{
         bodyColor:skin.color, darkColor:skin.dark, recoilAt:p.recoilAt,
-        shield:now<p.protectUntil, carrying:G.playerCarrying, detail:true,
+        shield:now<p.protectUntil, carrying:G.playerCarrying, detail:true, ent:p,
       });
     } else if (p && p.dead) {
-      buildTank(G.tank,G.team,p.x,p.y,p.hull,p.turret,{dead:true,detail:true});
+      buildTank(G.tank,G.team,p.x,p.y,p.hull,p.turret,{dead:true,detail:true,ent:p});
     }
     /* targeted enemy outline (reference-style red silhouette) */
     outlineTarget=null;
@@ -1477,7 +1723,7 @@ const GL3D = (() => {
     const cw=Math.round(G.size.w*dpr), ch=Math.round(G.size.h*dpr);
     if (glCanvas.width!==cw||glCanvas.height!==ch){ glCanvas.width=cw; glCanvas.height=ch; }
     /* rebuild static scene when map / destruction state changes */
-    const key=CURMAP.id+"|"+[...G.destroyedObstacles].join(",")+"|"+[...G.destroyedTrees].join(",");
+    const key=CURMAP.id+"|"+settings.quality+"|"+[...G.destroyedObstacles].join(",")+"|"+[...G.destroyedTrees].join(",");
     if (key!==staticKey){ staticKey=key; buildStatic(); }
     updateCamera(now,dt);
     buildDynamic(now);
@@ -1551,7 +1797,7 @@ const GL3D = (() => {
       const b=outlineTarget;
       SET={_dyn:true};
       for (const name of Object.keys(M)) SET[name]=new Builder(true);
-      buildTank(b.def,b.team,b.x,b.y,b.hull,b.turret,{scale:(b.scale||1)*1.05,detail:false,color:"#ff2a1e"});
+      buildTank(b.def,b.team,b.x,b.y,b.hull,b.turret,{scale:(b.scale||1)*1.05,detail:false,color:"#ff2a1e",ent:b});
       const parts=["camo","camoDesert","track","dark","plain","wood","rust"]
         .map((n)=>SET[n]).filter((x)=>x&&x.count());
       SET=null;
@@ -2279,26 +2525,126 @@ function drawBattle2D(now) {
       circle3(a.x, a.y, 2, 10, "rgba(255,60,40,0.8)");
     });
   }
-  /* track marks */
+  /* track marks (darker/wider where tracks scrubbed in a turn) */
   for (const m of G.trackMarks) {
     pushGround(m.x, m.y, () => {
       const ca = Math.cos(m.angle), sa = Math.sin(m.angle);
+      const scrub = m.scrub || 0, wdt = 7 + scrub * 4.5;
       for (const off of [-15, 15]) {
         const ox = -sa * off, oy = ca * off;
         poly3([
           [m.x+ox-ca*16, m.y+oy-sa*16, 0.5], [m.x+ox+ca*16, m.y+oy+sa*16, 0.5],
-          [m.x+ox+ca*16-sa*7, m.y+oy+sa*16+ca*7, 0.5], [m.x+ox-ca*16-sa*7, m.y+oy-sa*16+ca*7, 0.5],
-        ], "rgba(52,44,30," + (0.32 * m.life) + ")");
+          [m.x+ox+ca*16-sa*wdt, m.y+oy+sa*16+ca*wdt, 0.5], [m.x+ox-ca*16-sa*wdt, m.y+oy-sa*16+ca*wdt, 0.5],
+        ], "rgba(52,44,30," + (Math.min(0.55, 0.3 + scrub * 0.3) * m.life) + ")");
       }
     });
   }
-  /* mines (own team + spotted enemy) */
+  /* small detail props (nearby only, quality-gated, non-blocking) */
+  for (const pr of propsForQuality(CURMAP, QL)) {
+    if (dist2(pr.x, pr.y, p.x, p.y) > 1250) continue;
+    pushGround(pr.x, pr.y, () => {
+      const s = pr.s, ca = Math.cos(pr.ang), sa = Math.sin(pr.ang);
+      const lp = (lx, ly, z) => [pr.x + lx * ca - ly * sa, pr.y + lx * sa + ly * ca, z];
+      switch (pr.type) {
+        case "pebble":
+          circle3(pr.x, pr.y, 2, 5 * s, DESERT ? "#b89a72" : "#8a8a82");
+          circle3(pr.x + 6 * s, pr.y + 3 * s, 1.5, 3.4 * s, DESERT ? "#a88a64" : "#7c7c74");
+          break;
+        case "grass": case "drygrass": case "flower":
+          circle3(pr.x, pr.y, 5 * s, 7 * s, DESERT ? "rgba(178,160,96,0.85)" : "rgba(96,140,66,0.85)");
+          if (pr.type === "flower") circle3(pr.x + 3, pr.y - 2, 9 * s, 2.2 * s, "#f2d86a");
+          break;
+        case "shrub": case "dryshrub":
+          circle3(pr.x, pr.y, 8 * s, 11 * s, DESERT ? "#8a7f52" : "#5d7a44");
+          circle3(pr.x + 7 * s, pr.y + 4 * s, 6 * s, 7 * s, DESERT ? "#7c7148" : "#4f6c3a");
+          break;
+        case "crate":
+          poly3([lp(-7*s,-7*s,13*s), lp(7*s,-7*s,13*s), lp(7*s,7*s,13*s), lp(-7*s,7*s,13*s)], "#a8895a");
+          poly3([lp(-7*s,7*s,0), lp(7*s,7*s,0), lp(7*s,7*s,13*s), lp(-7*s,7*s,13*s)], "#8a6f47");
+          break;
+        case "barrel": /* plain supply barrel, no warning band */
+          circle3(pr.x, pr.y, 8 * s, 6.6 * s, "#6d7a6a");
+          circle3(pr.x, pr.y, 17 * s, 5.8 * s, "#7d8a7a");
+          break;
+        case "sandpile":
+          circle3(pr.x, pr.y, 4 * s, 10 * s, "#c2a878");
+          circle3(pr.x + 8 * s, pr.y + 2 * s, 3 * s, 7 * s, "#b49c6e");
+          break;
+        case "sign":
+          line3([pr.x, pr.y, 0], [pr.x, pr.y, 21 * s], "#6b5636", 2.4);
+          poly3([lp(-9*s,0,23*s), lp(9*s,0,23*s), lp(9*s,0,15*s), lp(-9*s,0,15*s)], "#e2dcc8");
+          break;
+        case "fence":
+          for (const fx of [-15, 0, 15]) line3(lp(fx*s,0,0), lp(fx*s,0,15*s), "#7a6440", 2.6);
+          line3(lp(-17*s,0,12*s), lp(17*s,0,12*s), "#8a7250", 2.2);
+          line3(lp(-17*s,0,6*s), lp(17*s,0,6*s), "#8a7250", 2.2);
+          break;
+        case "rubble":
+          circle3(pr.x, pr.y, 3 * s, 8 * s, "#8d8a82");
+          circle3(pr.x + 8 * s, pr.y + 3 * s, 2.4 * s, 5.5 * s, "#7e7b73");
+          circle3(pr.x - 7 * s, pr.y - 3 * s, 2 * s, 4.5 * s, "#97948c");
+          break;
+        case "crater":
+          circle3(pr.x, pr.y, 1, 14 * s, "rgba(74,60,42,0.75)");
+          ring3(pr.x, pr.y, 1.2, 16 * s, "rgba(120,102,74,0.8)", 3);
+          break;
+        case "debris":
+          poly3([lp(-8*s,-2*s,3*s), lp(8*s,-2*s,3*s), lp(8*s,2*s,3*s), lp(-8*s,2*s,3*s)], "#8a7a5e");
+          break;
+        case "bottles":
+          circle3(pr.x, pr.y, 3.4 * s, 2 * s, "#5d7a52");
+          circle3(pr.x + 5 * s, pr.y + 3 * s, 3 * s, 1.8 * s, "#7a6242");
+          circle3(pr.x - 4 * s, pr.y + 4 * s, 2.6 * s, 2.2 * s, "#9aa0a4");
+          break;
+        case "log":
+          line3(lp(-15*s,0,4.6*s), lp(15*s,0,4.6*s), "#7a6242", 7 * s);
+          circle3(pr.x + 13 * s, pr.y + 8 * s, 3.4 * s, 5 * s, "#8a7250");
+          break;
+        case "pot":
+          circle3(pr.x, pr.y, 5 * s, 6 * s, "#b98d5f");
+          circle3(pr.x, pr.y, 10.4 * s, 6.6 * s, "#c99e6f");
+          break;
+        case "tyre":
+          circle3(pr.x, pr.y, 3.6 * s, 7.6 * s, "#2c2c2e");
+          circle3(pr.x, pr.y, 7.2 * s, 4.4 * s, "#55565a");
+          break;
+        case "pallet":
+          poly3([lp(-10*s,-9*s,3.6*s), lp(10*s,-9*s,3.6*s), lp(10*s,9*s,3.6*s), lp(-10*s,9*s,3.6*s)], "#a8895a");
+          break;
+        case "ruts":
+          for (const sd of [-1, 1])
+            poly3([lp(-24*s, sd*13*s-2.8*s, 0.5), lp(24*s, sd*13*s-2.8*s, 0.5),
+                   lp(24*s, sd*13*s+2.8*s, 0.5), lp(-24*s, sd*13*s+2.8*s, 0.5)],
+              "rgba(52,44,30,0.3)");
+          break;
+        default:
+          circle3(pr.x, pr.y, 2, 5 * s, "#8a8a82");
+      }
+    });
+  }
+  /* landmines: dirt mound, disc body, pressure plate, team ring, LED.
+     Friendly always visible; hostile only when spotted (460). */
   for (const m of G.mines) {
-    const own = MP.active && !MP.settings.teams ? m.ownerId === MP.myId : m.team === G.team;
-    if (!own && dist2(p.x, p.y, m.x, m.y) > 330) continue;
+    const own = mineFriendly(m);
+    const distP = dist2(p.x, p.y, m.x, m.y);
+    if (!own && distP > MINE_SPOT_R) continue;
     pushGround(m.x, m.y, () => {
-      circle3(m.x, m.y, 3, 11, own ? "#3f5a2e" : "#5a3a2e");
-      circle3(m.x, m.y, 6, 4, own ? "#7fbf3f" : "#e05545");
+      const age = now - (m.at || now);
+      const settle = 0.82 + 0.18 * Math.min(1, age / 320);
+      const arming = now < (m.armAt || 0);
+      circle3(m.x, m.y, 1.2, 15.5 * settle, DESERT ? "#a8845c" : "#6b5a40");       /* dirt mound */
+      ring3(m.x, m.y, 1.8, 13.4 * settle, own ? "rgba(127,220,110,0.9)" : "rgba(255,80,60,0.95)", 2.6);
+      circle3(m.x, m.y, 3.4, 10.5 * settle, "#454a3a");                              /* disc body */
+      circle3(m.x, m.y, 5.4, 8.8 * settle, own ? "#d8dcc8" : "#c2452e");             /* warning stripe */
+      circle3(m.x, m.y, 6.6, 6.4 * settle, "#5c6052");                               /* pressure plate */
+      const a = (m.seed || 0) * 1.7;
+      line3([m.x - Math.cos(a) * 5, m.y - Math.sin(a) * 5, 8], [m.x + Math.cos(a) * 5, m.y + Math.sin(a) * 5, 8], "#2c2e28", 2);
+      line3([m.x + Math.sin(a) * 5, m.y - Math.cos(a) * 5, 8], [m.x - Math.sin(a) * 5, m.y + Math.cos(a) * 5, 8], "#2c2e28", 2);
+      const ledOn = arming ? Math.sin(now / 68 + (m.seed || 0) * 9) > 0
+        : Math.sin(now / 620 + (m.seed || 0) * 9) > 0.25;
+      if (ledOn) circle3(m.x + 4.6, m.y, 9, 2.1, arming ? "#ffb84d" : own ? "#8fe063" : "#ff5040");
+      if (!own && distP < 195)
+        ring3(m.x, m.y, 2, 19 + Math.sin(now / 150) * 4, "rgba(255,64,44,0.85)", 3);
     });
   }
   groundItems.sort((a, b) => b.depth - a.depth);
@@ -3211,17 +3557,57 @@ function drawBattle2D(now) {
   }
   for (const k of G.kits) {
     pushItem(k.x, k.y, 12, () => {
-      const bob = Math.sin(now / 280 + k.x) * 3;
-      groundEllipse(k.x, k.y, 40 + Math.sin(now / 280 + k.x) * 6, 24, "rgba(127,220,110,0.2)");
-      box(k.x - 15, k.y - 15, 30, 30, 16 + bob, "#e8e4d8", "#b9b4a4", "#9c9787", { speckle: 8, speckleCol: "rgba(120,112,96,0.4)" });
-      const c = project([k.x, k.y, 30 + bob]);
-      if (c) {
-        const s = clamp(11 * c.scale, 6, 20);
+      /* repair station: pad, beam, crate + crosses, tools, floating +HP */
+      const bob = Math.sin(now / 380 + k.x) * 2;
+      const pulse = 0.5 + 0.5 * Math.sin(now / 380 + k.x);
+      groundEllipse(k.x, k.y, 44 + pulse * 7, 26, "rgba(127,220,110,0.22)");
+      ring3(k.x, k.y, 2, 27 + pulse * 4, "rgba(127,224,110,0.9)", 3.4);
+      const wave = ((now / 1100) + (k.x % 97) / 97) % 1;
+      ring3(k.x, k.y, 2, 30 + wave * 24, "rgba(127,224,110," + (0.5 * (1 - wave)) + ")", 2.6);
+      line3([k.x, k.y, 4], [k.x, k.y, 96], "rgba(150,240,130,0.4)", 7);
+      line3([k.x, k.y, 4], [k.x, k.y, 96], "rgba(200,255,190,0.55)", 2.6);
+      box(k.x - 15, k.y - 15, 30, 30, 18 + bob, "#eef0e6", "#c4c8ba", "#a8ac9c", { speckle: 8, speckleCol: "rgba(120,140,110,0.4)" });
+      const cTop = project([k.x, k.y, 21 + bob]);
+      if (cTop) {
+        const s = clamp(9 * cTop.scale, 5, 16);
         g.fillStyle = "#3f9e4d";
-        g.fillRect(c.x - s * 0.28, c.y - s, s * 0.56, s * 2);
-        g.fillRect(c.x - s, c.y - s * 0.28, s * 2, s * 0.56);
+        g.fillRect(cTop.x - s * 0.3, cTop.y - s * 0.62, s * 0.6, s * 1.24);
+        g.fillRect(cTop.x - s * 0.85, cTop.y - s * 0.22, s * 1.7, s * 0.44);
       }
-      ring3(k.x, k.y, 2, 26 + Math.sin(now / 280) * 4, "rgba(127,191,63,0.75)", 3);
+      /* tools + canister beside the crate */
+      circle3(k.x - 22, k.y + 12, 7, 6, "#8a7250");
+      line3([k.x + 16, k.y + 14, 3], [k.x + 30, k.y + 20, 3], "#9aa0a4", 3);
+      /* beacon + floating +HP cross */
+      line3([k.x + 24, k.y - 16, 0], [k.x + 24, k.y - 16, 36], "#6a6e66", 2.4);
+      circle3(k.x + 24, k.y - 16, 39, 3.6 + pulse * 1.6, "#8fe063");
+      const c = project([k.x, k.y, 66 + Math.sin(now / 400 + k.x) * 5]);
+      if (c) {
+        const s = clamp(13 * c.scale, 7, 24);
+        g.fillStyle = "rgba(110,235,95,0.95)";
+        g.fillRect(c.x - s * 0.3, c.y - s, s * 0.6, s * 2);
+        g.fillRect(c.x - s, c.y - s * 0.3, s * 2, s * 0.6);
+        g.fillStyle = "#eaffea";
+        g.fillRect(c.x - s * 0.16, c.y - s * 0.16, s * 0.32, s * 0.32);
+      }
+    });
+  }
+  for (const r of G.kitRespawns || []) {
+    pushItem(r.x, r.y, 10, () => {
+      const remain = Math.max(0, (r.at - now) / 1000);
+      ring3(r.x, r.y, 2, 26, "rgba(127,224,110,0.4)", 2.6);
+      const prog = clamp(1 - (r.at - now) / Math.max(1, r.at - (r.from || r.at - 14000)), 0, 1);
+      for (let i = 0; i < 12; i++) {
+        if (i / 12 > prog) break;
+        const a = i / 12 * Math.PI * 2;
+        circle3(r.x + Math.cos(a) * 30, r.y + Math.sin(a) * 30, 3, 3.2, "rgba(143,224,99,0.9)");
+      }
+      const c = project([r.x, r.y, 30]);
+      if (c && c.depth < 1100) {
+        g.fillStyle = "rgba(190,245,170,0.95)";
+        g.font = "800 " + clamp(13 * c.scale, 9, 18) + "px system-ui, sans-serif";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText("✚ " + Math.ceil(remain) + "s", c.x, c.y);
+      }
     });
   }
   for (const d of G.supplyDrops) {
@@ -3293,24 +3679,17 @@ function drawBattle2D(now) {
     const ent = opts.ent || null;
     const hpFrac = opts.hpFrac != null ? opts.hpFrac
       : ent && ent.maxHp ? clamp(ent.hp / ent.maxHp, 0, 1) : 1;
-    /* motion state: tread phase, hull pitch under acceleration, roll in turns */
-    let pitch = 0, roll = 0, tread = 0;
+    /* motion state from the drive model: per-side tread travel, hull
+       pitch under accel/brake, roll in turns (derived if unobserved) */
+    let pitch = 0, roll = 0, treadL = 0, treadR = 0;
     if (ent) {
-      if (ent._px == null) { ent._px = x; ent._py = y; ent._spd = 0; ent._pitch = 0; ent._roll = 0; ent._tread = 0; ent._hullPrev = hullA; }
-      const moved = Math.hypot(x - ent._px, y - ent._py);
-      const spd = moved * 60;
-      const accel = (spd - ent._spd) * 60;
-      const hullRate = angleDiff(ent._hullPrev, hullA) * 60;
-      ent._tread += moved;
-      ent._pitch += (clamp(-accel * 0.0011, -0.55, 0.55) - ent._pitch) * 0.12;
-      ent._roll += (clamp(hullRate * spd * 0.0011, -0.6, 0.6) - ent._roll) * 0.1;
-      ent._px = x; ent._py = y; ent._spd = spd; ent._hullPrev = hullA;
-      pitch = REDUCED_MOTION ? 0 : ent._pitch;
-      roll = REDUCED_MOTION ? 0 : ent._roll;
-      tread = ent._tread;
+      if (ent.treadL == null) driveObserve(ent, 1 / 60);
+      pitch = REDUCED_MOTION ? 0 : (ent.pitch || 0);
+      roll = REDUCED_MOTION ? 0 : (ent.roll || 0);
+      treadL = ent.treadL || 0; treadR = ent.treadR || 0;
     }
-    const lift = pitch * 5 * scale;
-    const rollOff = roll * 7;
+    const lift = pitch * 34 * scale;
+    const rollOff = roll * 52;
     const local = (pts, a, z, shrink, offY) => pts.map((pt) => {
       const px = pt[0] * scale * (shrink || 1), py = (pt[1] + (offY || 0)) * scale * (shrink || 1);
       return [x + px * Math.cos(a) - py * Math.sin(a), y + px * Math.sin(a) + py * Math.cos(a), z];
@@ -3349,7 +3728,8 @@ function drawBattle2D(now) {
       extrude([[-hl, y0], [hl, y0], [hl, y0 + 10], [-hl, y0 + 10]],
         hullA, 0, 11 * scale, opts.dead ? "#2c2c2c" : "#2f2f2a", "#20201d");
       if (QL > 0) {
-        const phase = tread % 7;
+        const treadSide = sd < 0 ? treadL : treadR;
+        const phase = ((-treadSide % 7) + 7) % 7; /* bars march rearward as track advances */
         for (let tx = -hl + phase; tx < hl - 1; tx += 7) {
           const a = local([[tx, y0 + 0.8]], hullA, 11.6 * scale)[0];
           const b = local([[tx, y0 + 9.2]], hullA, 11.6 * scale)[0];
@@ -3358,9 +3738,16 @@ function drawBattle2D(now) {
         for (let i = 0; i < wh.n; i++) {
           const wx = -hl + 7 + (i * (def.hullL - 14)) / Math.max(1, wh.n - 1);
           const wp = local([[wx, sd * (hw + 5)]], hullA, 6 * scale)[0];
+          const spin = -(sd < 0 ? treadL : treadR) / Math.max(1, wh.r);
           addDraw(wp, () => {
             circle3(wp[0], wp[1], 6 * scale, wh.r * scale, opts.dead ? "#33332e" : "#4c4c44");
             circle3(wp[0], wp[1], 6.4 * scale, wh.r * 0.45 * scale, "#2a2a26");
+            for (let sp2 = 0; sp2 < 3; sp2++) {
+              const a2 = spin + sp2 * Math.PI * 2 / 3;
+              const tip = local([[wx + Math.cos(a2) * wh.r * 0.85,
+                sd * (hw + 5) + Math.sin(a2) * wh.r * 0.85]], hullA, 6.8 * scale)[0];
+              line3([wp[0], wp[1], 6.8 * scale], tip, "rgba(210,208,196,0.75)", 1.7 * scale);
+            }
           });
         }
         /* mudguard strip */

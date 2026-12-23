@@ -44,36 +44,36 @@ const tankById = (id) => TANKS.find((t) => t.id === id) || TANKS[0];
 const WORLD = { w: 2400, h: 1600 };
 const NORMANDY_OBSTACLES = [
   { x:0, y:292, w:410, h:18, kind:"wall" }, { x:750, y:292, w:540, h:18, kind:"wall" }, { x:1630, y:292, w:770, h:18, kind:"wall" },
-  { x:920, y:372, w:66, h:46, kind:"bunker" }, { x:1720, y:366, w:66, h:46, kind:"bunker" },
-  { x:110, y:570, w:280, h:24, kind:"hedge" }, { x:860, y:570, w:230, h:24, kind:"hedge" }, { x:1620, y:550, w:280, h:24, kind:"hedge" },
-  { x:110, y:1020, w:250, h:24, kind:"hedge" }, { x:760, y:1020, w:200, h:24, kind:"hedge" }, { x:1620, y:1030, w:270, h:24, kind:"hedge" },
-  { x:760, y:1280, w:280, h:24, kind:"hedge" }, { x:1500, y:1350, w:250, h:24, kind:"hedge" },
-  { x:980, y:668, w:98, h:68, kind:"house" }, { x:1310, y:630, w:92, h:66, kind:"house" },
-  { x:1000, y:920, w:94, h:66, kind:"house" }, { x:1310, y:930, w:104, h:70, kind:"house" },
-  { x:290, y:1180, w:96, h:64, kind:"house" }, { x:1820, y:720, w:92, h:62, kind:"house" },
+  { x:900, y:360, w:62, h:44, kind:"bunker" }, { x:1744, y:354, w:62, h:44, kind:"bunker" },
+  { x:110, y:570, w:230, h:24, kind:"hedge" }, { x:860, y:570, w:160, h:24, kind:"hedge" }, { x:1620, y:550, w:210, h:24, kind:"hedge" },
+  { x:110, y:1020, w:210, h:24, kind:"hedge" }, { x:760, y:1020, w:150, h:24, kind:"hedge" }, { x:1680, y:1030, w:210, h:24, kind:"hedge" },
+  { x:860, y:1250, w:200, h:24, kind:"hedge" }, { x:1560, y:1350, w:190, h:24, kind:"hedge" },
+  { x:960, y:650, w:92, h:64, kind:"house" }, { x:1330, y:612, w:88, h:62, kind:"house" },
+  { x:970, y:938, w:90, h:62, kind:"house" }, { x:1336, y:946, w:96, h:64, kind:"house" },
+  { x:260, y:1196, w:90, h:60, kind:"house" }, { x:1846, y:706, w:88, h:60, kind:"house" },
   /* --- hiding spots / cover (along lane edges, lanes stay wide) --- */
   /* hedgerow pockets: U-shaped bocage alcoves, open on one side */
-  { x:150, y:720, w:150, h:22, kind:"hedge" }, { x:150, y:720, w:22, h:112, kind:"hedge" }, { x:278, y:720, w:22, h:112, kind:"hedge" },
-  { x:1980, y:545, w:150, h:22, kind:"hedge" }, { x:1980, y:545, w:22, h:112, kind:"hedge" }, { x:2108, y:545, w:22, h:112, kind:"hedge" },
-  { x:420, y:1250, w:22, h:112, kind:"hedge" }, { x:548, y:1250, w:22, h:112, kind:"hedge" }, { x:420, y:1340, w:150, h:22, kind:"hedge" },
-  { x:2140, y:1290, w:22, h:112, kind:"hedge" }, { x:2268, y:1290, w:22, h:112, kind:"hedge" }, { x:2140, y:1380, w:150, h:22, kind:"hedge" },
+  { x:150, y:720, w:150, h:22, kind:"hedge" }, { x:150, y:720, w:22, h:92, kind:"hedge" }, { x:278, y:720, w:22, h:92, kind:"hedge" },
+  { x:1980, y:545, w:150, h:22, kind:"hedge" }, { x:1980, y:545, w:22, h:92, kind:"hedge" }, { x:2108, y:545, w:22, h:92, kind:"hedge" },
+  { x:420, y:1250, w:22, h:92, kind:"hedge" }, { x:548, y:1250, w:22, h:92, kind:"hedge" }, { x:420, y:1340, w:150, h:22, kind:"hedge" },
+  { x:2140, y:1290, w:22, h:92, kind:"hedge" }, { x:2268, y:1290, w:22, h:92, kind:"hedge" }, { x:2140, y:1380, w:150, h:22, kind:"hedge" },
   /* sandbag walls */
-  { x:640, y:760, w:112, h:20, kind:"sandbag" }, { x:1480, y:790, w:112, h:20, kind:"sandbag" },
-  { x:1150, y:470, w:120, h:20, kind:"sandbag" }, { x:1020, y:1140, w:120, h:20, kind:"sandbag" },
-  { x:1560, y:1120, w:112, h:20, kind:"sandbag" }, { x:640, y:1120, w:112, h:20, kind:"sandbag" },
+  { x:610, y:742, w:112, h:20, kind:"sandbag" }, { x:1506, y:772, w:112, h:20, kind:"sandbag" },
+  { x:1050, y:452, w:100, h:20, kind:"sandbag" }, { x:990, y:1162, w:100, h:20, kind:"sandbag" },
+  { x:1500, y:1180, w:112, h:20, kind:"sandbag" }, { x:560, y:1210, w:100, h:20, kind:"sandbag" },
   /* stone walls */
-  { x:480, y:845, w:20, h:100, kind:"stonewall" }, { x:1880, y:860, w:20, h:130, kind:"stonewall" },
-  { x:1284, y:455, w:120, h:20, kind:"stonewall" }, { x:1080, y:1380, w:140, h:20, kind:"stonewall" },
+  { x:414, y:872, w:18, h:76, kind:"stonewall" }, { x:1912, y:872, w:18, h:104, kind:"stonewall" },
+  { x:1300, y:440, w:100, h:20, kind:"stonewall" }, { x:1120, y:1430, w:100, h:20, kind:"stonewall" },
   /* ruined building corners */
-  { x:700, y:900, w:86, h:64, kind:"ruin" }, { x:1600, y:620, w:86, h:64, kind:"ruin" },
-  { x:240, y:860, w:80, h:60, kind:"ruin" }, { x:2140, y:1160, w:84, h:62, kind:"ruin" },
+  { x:712, y:912, w:76, h:56, kind:"ruin" }, { x:1612, y:632, w:76, h:56, kind:"ruin" },
+  { x:228, y:872, w:72, h:54, kind:"ruin" }, { x:2152, y:1172, w:76, h:56, kind:"ruin" },
   /* haystacks */
-  { x:470, y:730, w:56, h:56, kind:"haystack" }, { x:1600, y:900, w:56, h:56, kind:"haystack" },
-  { x:880, y:1150, w:56, h:56, kind:"haystack" }, { x:1450, y:1240, w:56, h:56, kind:"haystack" },
-  { x:210, y:430, w:56, h:56, kind:"haystack" }, { x:1976, y:398, w:56, h:56, kind:"haystack" },
+  { x:500, y:700, w:46, h:46, kind:"haystack" }, { x:1660, y:880, w:46, h:46, kind:"haystack" },
+  { x:872, y:1142, w:46, h:46, kind:"haystack" }, { x:1440, y:1330, w:46, h:46, kind:"haystack" },
+  { x:202, y:422, w:46, h:46, kind:"haystack" }, { x:1986, y:390, w:46, h:46, kind:"haystack" },
   /* wrecked tank hulls */
-  { x:620, y:560, w:84, h:44, kind:"wreck" }, { x:1480, y:940, w:84, h:44, kind:"wreck" },
-  { x:700, y:820, w:84, h:44, kind:"wreck" }, { x:1876, y:620, w:84, h:44, kind:"wreck" },
+  { x:612, y:548, w:76, h:40, kind:"wreck" }, { x:1460, y:960, w:76, h:40, kind:"wreck" },
+  { x:716, y:796, w:76, h:40, kind:"wreck" }, { x:1960, y:600, w:76, h:40, kind:"wreck" },
   /* crater pits + trench lines: drive IN to hide (not solid) */
   { x:780, y:450, w:100, h:72, kind:"crater" }, { x:1470, y:585, w:100, h:74, kind:"crater" },
   { x:560, y:1180, w:104, h:74, kind:"crater" }, { x:1960, y:860, w:104, h:74, kind:"crater" },
@@ -88,13 +88,13 @@ const NORMANDY_OBSTACLES = [
   { x:1080, y:560, w:240, h:140, kind:"hill" },
   { x:880, y:760, w:150, h:26, kind:"embankment" }, { x:1360, y:880, w:150, h:26, kind:"embankment" },
   { x:760, y:1080, w:26, h:140, kind:"embankment" }, { x:1620, y:740, w:26, h:140, kind:"embankment" },
-  { x:700, y:820, w:120, h:18, kind:"barrier" }, { x:1580, y:820, w:120, h:18, kind:"barrier" },
-  { x:1150, y:1010, w:18, h:120, kind:"barrier" }, { x:1150, y:500, w:120, h:18, kind:"barrier" },
-  { x:900, y:600, w:34, h:34, kind:"hedgehog" }, { x:1500, y:700, w:34, h:34, kind:"hedgehog" },
-  { x:600, y:950, w:34, h:34, kind:"hedgehog" }, { x:1800, y:950, w:34, h:34, kind:"hedgehog" },
-  { x:1050, y:1250, w:34, h:34, kind:"hedgehog" }, { x:1450, y:450, w:34, h:34, kind:"hedgehog" },
-  { x:420, y:660, w:90, h:24, kind:"teeth" }, { x:1900, y:1240, w:90, h:24, kind:"teeth" },
-  { x:2050, y:760, w:24, h:90, kind:"teeth" }, { x:300, y:1080, w:24, h:90, kind:"teeth" },
+  { x:640, y:876, w:100, h:18, kind:"barrier" }, { x:1606, y:796, w:100, h:18, kind:"barrier" },
+  { x:1186, y:1036, w:18, h:84, kind:"barrier" }, { x:1420, y:560, w:90, h:18, kind:"barrier" },
+  { x:872, y:612, w:32, h:32, kind:"hedgehog" }, { x:1528, y:676, w:32, h:32, kind:"hedgehog" },
+  { x:572, y:972, w:32, h:32, kind:"hedgehog" }, { x:1836, y:972, w:32, h:32, kind:"hedgehog" },
+  { x:1022, y:1276, w:32, h:32, kind:"hedgehog" }, { x:1478, y:428, w:32, h:32, kind:"hedgehog" },
+  { x:320, y:730, w:76, h:22, kind:"teeth" }, { x:1924, y:1264, w:80, h:22, kind:"teeth" },
+  { x:2076, y:776, w:22, h:76, kind:"teeth" }, { x:272, y:1096, w:22, h:76, kind:"teeth" },
 ];
 /* solid = tanks cannot enter; crater/trench are enterable hiding pits */
 const SOLID_KINDS = new Set(["wall", "bunker", "house", "hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck",
@@ -141,10 +141,10 @@ const NORMANDY_ZONES = [
   { id:"C", name:"Crossroads", x:1850, y:1180, r:115 },
 ];
 const NORMANDY_ROADS = [
-  { pts:[[580,250],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180],[2200,1400]], w:52 },
-  { pts:[[1460,250],[1460,480],[1330,700],[1195,825]], w:44 },
-  { pts:[[120,1450],[700,1330],[1195,1100],[1850,1180],[2330,1120]], w:44 },
-  { pts:[[260,330],[900,345],[1700,340],[2330,360]], w:40 },
+  { pts:[[580,250],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180],[2200,1400]], w:62 },
+  { pts:[[1460,250],[1460,480],[1330,700],[1195,825]], w:54 },
+  { pts:[[120,1450],[700,1330],[1195,1100],[1850,1180],[2330,1120]], w:54 },
+  { pts:[[260,330],[900,345],[1700,340],[2330,360]], w:48 },
 ];
 /* seeded ground decor: grass/dirt patches, field fences (purely visual) */
 const NORMANDY_DECOR = (() => {
@@ -180,77 +180,77 @@ const DESERT_OBSTACLES = [
   { x:200, y:1520, w:420, h:52, kind:"rock" }, { x:900, y:1520, w:460, h:52, kind:"rock" },
   { x:1600, y:1520, w:420, h:52, kind:"rock" },
   /* --- Zone A: Desert Village (west) --- */
-  { x:250, y:640, w:100, h:72, kind:"sandstone" }, { x:480, y:630, w:104, h:74, kind:"sandstone" },
-  { x:270, y:850, w:96, h:70, kind:"sandstone" }, { x:490, y:860, w:100, h:72, kind:"sandstone" },
-  { x:640, y:700, w:92, h:68, kind:"sandstone" }, { x:640, y:880, w:86, h:64, kind:"ruin" },
-  { x:590, y:600, w:54, h:54, kind:"tower" },
-  { x:430, y:960, w:66, h:46, kind:"bunker" },
-  { x:740, y:700, w:20, h:70, kind:"sandbag" }, { x:740, y:870, w:20, h:70, kind:"sandbag" },
-  { x:170, y:700, w:20, h:70, kind:"sandbag" }, { x:170, y:870, w:20, h:70, kind:"sandbag" },
-  { x:390, y:730, w:18, h:60, kind:"sandbag" },
-  { x:760, y:900, w:84, h:44, kind:"wreck" },
+  { x:232, y:624, w:96, h:68, kind:"sandstone" }, { x:500, y:612, w:100, h:70, kind:"sandstone" },
+  { x:252, y:868, w:92, h:66, kind:"sandstone" }, { x:510, y:878, w:96, h:68, kind:"sandstone" },
+  { x:664, y:684, w:88, h:64, kind:"sandstone" }, { x:664, y:896, w:82, h:60, kind:"ruin" },
+  { x:576, y:584, w:50, h:50, kind:"tower" },
+  { x:446, y:976, w:62, h:44, kind:"bunker" },
+  { x:764, y:692, w:18, h:62, kind:"sandbag" }, { x:764, y:886, w:18, h:62, kind:"sandbag" },
+  { x:146, y:692, w:18, h:62, kind:"sandbag" }, { x:146, y:886, w:18, h:62, kind:"sandbag" },
+  { x:356, y:744, w:16, h:48, kind:"sandbag" },
+  { x:784, y:924, w:80, h:42, kind:"wreck" },
   { x:300, y:1020, w:100, h:72, kind:"crater" }, { x:520, y:1000, w:170, h:34, kind:"trench" },
-  { x:560, y:400, w:84, h:62, kind:"ruin" }, { x:660, y:260, w:90, h:64, kind:"rock" },
+  { x:530, y:370, w:76, h:54, kind:"ruin" }, { x:676, y:244, w:82, h:58, kind:"rock" },
   { x:760, y:560, w:160, h:34, kind:"trench" },
   /* --- Zone B: Military Base (north-east) --- */
-  { x:1720, y:220, w:240, h:18, kind:"wall" }, { x:2080, y:220, w:210, h:18, kind:"wall" },
-  { x:1720, y:622, w:200, h:18, kind:"wall" }, { x:2060, y:622, w:230, h:18, kind:"wall" },
-  { x:1720, y:220, w:18, h:150, kind:"wall" }, { x:1720, y:500, w:18, h:140, kind:"wall" },
+  { x:1720, y:220, w:210, h:18, kind:"wall" }, { x:2110, y:220, w:180, h:18, kind:"wall" },
+  { x:1720, y:622, w:170, h:18, kind:"wall" }, { x:2090, y:622, w:200, h:18, kind:"wall" },
+  { x:1720, y:220, w:18, h:124, kind:"wall" }, { x:1720, y:516, w:18, h:124, kind:"wall" },
   { x:2272, y:220, w:18, h:420, kind:"wall" },
-  { x:1770, y:242, w:54, h:54, kind:"tower" }, { x:2180, y:250, w:54, h:54, kind:"tower" },
-  { x:1880, y:260, w:110, h:70, kind:"sandstone" },
-  { x:2100, y:330, w:120, h:76, kind:"warehouse" },
-  { x:2180, y:540, w:66, h:46, kind:"bunker" },
-  { x:2200, y:450, w:64, h:64, kind:"fueltank" },
-  { x:2020, y:270, w:110, h:20, kind:"stonewall" },
-  { x:1850, y:580, w:110, h:20, kind:"sandbag" },
+  { x:1762, y:252, w:50, h:50, kind:"tower" }, { x:2196, y:258, w:50, h:50, kind:"tower" },
+  { x:1896, y:276, w:104, h:64, kind:"sandstone" },
+  { x:2124, y:346, w:112, h:70, kind:"warehouse" },
+  { x:2196, y:552, w:62, h:42, kind:"bunker" },
+  { x:2212, y:462, w:60, h:60, kind:"fueltank" },
+  { x:2036, y:286, w:100, h:18, kind:"stonewall" },
+  { x:1780, y:560, w:96, h:18, kind:"sandbag" },
   { x:1600, y:430, w:34, h:170, kind:"trench" }, { x:1580, y:620, w:100, h:72, kind:"crater" },
-  { x:1640, y:290, w:76, h:40, kind:"wreck" }, { x:1500, y:500, w:100, h:20, kind:"sandbag" },
+  { x:1624, y:274, w:72, h:38, kind:"wreck" }, { x:1484, y:516, w:96, h:18, kind:"sandbag" },
   /* --- Zone C: Rocky Canyon (north-centre, winding S) --- */
-  { x:800, y:110, w:300, h:80, kind:"rock" }, { x:1250, y:100, w:300, h:84, kind:"rock" },
-  { x:900, y:300, w:260, h:76, kind:"rock" }, { x:1330, y:290, w:220, h:80, kind:"rock" },
-  { x:780, y:470, w:240, h:72, kind:"rock" }, { x:1180, y:480, w:300, h:76, kind:"rock" },
-  { x:760, y:200, w:70, h:180, kind:"rock" }, { x:1560, y:180, w:76, h:200, kind:"rock" },
-  { x:1000, y:196, w:110, h:50, kind:"rock", ledge:true },
-  { x:1400, y:390, w:110, h:50, kind:"rock", ledge:true },
-  { x:1040, y:250, w:90, h:18, kind:"sandbag" },
-  { x:980, y:410, w:84, h:44, kind:"wreck" },
+  { x:812, y:102, w:276, h:72, kind:"rock" }, { x:1274, y:92, w:276, h:76, kind:"rock" },
+  { x:916, y:292, w:232, h:68, kind:"rock" }, { x:1354, y:282, w:168, h:72, kind:"rock" },
+  { x:796, y:462, w:212, h:64, kind:"rock" }, { x:1204, y:472, w:272, h:68, kind:"rock" },
+  { x:748, y:212, w:62, h:156, kind:"rock" }, { x:1588, y:196, w:56, h:176, kind:"rock" },
+  { x:1012, y:188, w:96, h:44, kind:"rock", ledge:true },
+  { x:1396, y:376, w:88, h:40, kind:"rock", ledge:true },
+  { x:1032, y:238, w:84, h:16, kind:"sandbag" },
+  { x:1140, y:176, w:76, h:40, kind:"wreck" },
   { x:1240, y:400, w:160, h:34, kind:"trench" },
   { x:860, y:560, w:100, h:70, kind:"crater" },
   /* --- centre crossroads / abandoned outpost --- */
-  { x:1120, y:700, w:90, h:66, kind:"ruin" }, { x:1320, y:690, w:100, h:66, kind:"sandstone" },
-  { x:1260, y:880, w:66, h:46, kind:"bunker" },
-  { x:1020, y:856, w:112, h:20, kind:"sandbag" },
-  { x:1460, y:620, w:20, h:100, kind:"stonewall" },
-  { x:900, y:720, w:84, h:44, kind:"wreck" },
+  { x:1104, y:684, w:86, h:62, kind:"ruin" }, { x:1344, y:674, w:96, h:62, kind:"sandstone" },
+  { x:1284, y:904, w:62, h:44, kind:"bunker" },
+  { x:1000, y:876, w:104, h:18, kind:"sandbag" },
+  { x:1484, y:604, w:18, h:92, kind:"stonewall" },
+  { x:884, y:700, w:80, h:42, kind:"wreck" },
   { x:1450, y:860, w:100, h:72, kind:"crater" },
   { x:1080, y:960, w:170, h:34, kind:"trench" },
   /* --- Zone D: Open Desert (south-centre) --- */
   { x:850, y:1000, w:280, h:100, kind:"dune" }, { x:1300, y:1010, w:300, h:105, kind:"dune" },
   { x:1000, y:1400, w:300, h:110, kind:"dune" }, { x:1500, y:1410, w:280, h:100, kind:"dune" },
   { x:620, y:1080, w:190, h:85, kind:"dune" },
-  { x:760, y:1160, w:150, h:20, kind:"stonewall" }, { x:1140, y:1130, w:20, h:110, kind:"stonewall" },
-  { x:1600, y:1120, w:150, h:20, kind:"stonewall" },
-  { x:1020, y:1180, w:100, h:20, kind:"sandbag" }, { x:1420, y:1240, w:112, h:20, kind:"sandbag" },
-  { x:900, y:1220, w:84, h:44, kind:"wreck" }, { x:1560, y:1200, w:84, h:44, kind:"wreck" },
+  { x:744, y:1144, w:132, h:18, kind:"stonewall" }, { x:1124, y:1114, w:18, h:96, kind:"stonewall" },
+  { x:1624, y:1104, w:132, h:18, kind:"stonewall" },
+  { x:1004, y:1196, w:96, h:18, kind:"sandbag" }, { x:1420, y:1220, w:100, h:18, kind:"sandbag" },
+  { x:860, y:1170, w:80, h:42, kind:"wreck" }, { x:1584, y:1184, w:80, h:42, kind:"wreck" },
   { x:1150, y:1380, w:104, h:74, kind:"crater" }, { x:720, y:1420, w:180, h:34, kind:"trench" },
-  { x:1680, y:1020, w:86, h:64, kind:"ruin" }, { x:680, y:960, w:66, h:46, kind:"bunker" },
-  { x:820, y:1340, w:56, h:56, kind:"haystack" }, { x:1380, y:1160, w:56, h:56, kind:"haystack" },
-  { x:560, y:1080, w:90, h:64, kind:"rock" }, { x:1700, y:1140, w:96, h:64, kind:"rock" },
+  { x:1704, y:1004, w:80, h:58, kind:"ruin" }, { x:664, y:944, w:62, h:42, kind:"bunker" },
+  { x:828, y:1348, w:46, h:46, kind:"haystack" }, { x:1388, y:1168, w:46, h:46, kind:"haystack" },
+  { x:544, y:1064, w:82, h:58, kind:"rock" }, { x:1724, y:1156, w:88, h:58, kind:"rock" },
   /* --- Zone E: Abandoned Oil Refinery (south-east) --- */
-  { x:1880, y:940, w:150, h:90, kind:"warehouse" }, { x:2120, y:960, w:140, h:86, kind:"warehouse" },
-  { x:1900, y:1120, w:84, h:84, kind:"fueltank" }, { x:2040, y:1100, w:84, h:84, kind:"fueltank" },
-  { x:2180, y:1140, w:76, h:76, kind:"fueltank" },
-  { x:1880, y:1052, w:150, h:22, kind:"pipeline" }, { x:2100, y:1052, w:160, h:22, kind:"pipeline" },
-  { x:1990, y:1210, w:22, h:150, kind:"pipeline" },
-  { x:2246, y:880, w:50, h:50, kind:"tower" },
-  { x:1810, y:1180, w:20, h:90, kind:"sandbag" },
-  { x:2140, y:1280, w:86, h:64, kind:"ruin" },
-  { x:2040, y:1330, w:84, h:44, kind:"wreck" },
+  { x:1864, y:924, w:142, h:84, kind:"warehouse" }, { x:2144, y:944, w:132, h:80, kind:"warehouse" },
+  { x:1892, y:1136, w:76, h:76, kind:"fueltank" }, { x:2120, y:1100, w:76, h:76, kind:"fueltank" },
+  { x:2210, y:1170, w:68, h:68, kind:"fueltank" },
+  { x:1872, y:1044, w:132, h:20, kind:"pipeline" }, { x:2128, y:1044, w:132, h:20, kind:"pipeline" },
+  { x:1978, y:1236, w:20, h:110, kind:"pipeline" },
+  { x:2254, y:864, w:46, h:46, kind:"tower" },
+  { x:1794, y:1180, w:18, h:72, kind:"sandbag" },
+  { x:2164, y:1296, w:80, h:58, kind:"ruin" },
+  { x:2056, y:1400, w:80, h:42, kind:"wreck" },
   { x:1840, y:1360, w:170, h:34, kind:"trench" },
   /* --- oasis / blue outpost (south-west) --- */
-  { x:90, y:1330, w:20, h:110, kind:"sandbag" },
-  { x:90, y:1050, w:90, h:64, kind:"rock" },
+  { x:82, y:1346, w:18, h:96, kind:"sandbag" },
+  { x:82, y:1034, w:82, h:58, kind:"rock" },
   { x:430, y:1080, w:100, h:72, kind:"crater" },
   /* --- tactical layer: rocky elevated plateaus (hull-down crests), embankments,
      concrete barriers, hedgehogs / dragon's teeth at chokes (always flankable).
@@ -260,13 +260,13 @@ const DESERT_OBSTACLES = [
   { x:1580, y:700, w:240, h:160, kind:"hill" }, { x:940, y:600, w:200, h:120, kind:"hill" },
   { x:800, y:760, w:26, h:130, kind:"embankment" }, { x:1900, y:660, w:150, h:26, kind:"embankment" },
   { x:1760, y:1080, w:26, h:140, kind:"embankment" }, { x:1120, y:560, w:140, h:26, kind:"embankment" },
-  { x:980, y:800, w:120, h:18, kind:"barrier" }, { x:1650, y:820, w:18, h:120, kind:"barrier" },
-  { x:380, y:1080, w:120, h:18, kind:"barrier" }, { x:2050, y:760, w:120, h:18, kind:"barrier" },
-  { x:780, y:800, w:34, h:34, kind:"hedgehog" }, { x:1960, y:640, w:34, h:34, kind:"hedgehog" },
-  { x:1820, y:1000, w:34, h:34, kind:"hedgehog" }, { x:1160, y:300, w:34, h:34, kind:"hedgehog" },
-  { x:1350, y:1280, w:34, h:34, kind:"hedgehog" }, { x:260, y:1080, w:34, h:34, kind:"hedgehog" },
-  { x:620, y:820, w:24, h:90, kind:"teeth" }, { x:1880, y:880, w:90, h:24, kind:"teeth" },
-  { x:1500, y:560, w:90, h:24, kind:"teeth" }, { x:900, y:1420, w:90, h:24, kind:"teeth" },
+  { x:964, y:764, w:104, h:16, kind:"barrier" }, { x:1674, y:844, w:16, h:96, kind:"barrier" },
+  { x:520, y:1020, w:96, h:16, kind:"barrier" }, { x:2074, y:736, w:104, h:16, kind:"barrier" },
+  { x:840, y:752, w:32, h:32, kind:"hedgehog" }, { x:2040, y:660, w:32, h:32, kind:"hedgehog" },
+  { x:1804, y:984, w:32, h:32, kind:"hedgehog" }, { x:1148, y:288, w:32, h:32, kind:"hedgehog" },
+  { x:1340, y:1310, w:32, h:32, kind:"hedgehog" }, { x:244, y:1064, w:32, h:32, kind:"hedgehog" },
+  { x:612, y:724, w:20, h:56, kind:"teeth" }, { x:1864, y:856, w:80, h:22, kind:"teeth" },
+  { x:1540, y:560, w:80, h:22, kind:"teeth" }, { x:916, y:1436, w:80, h:22, kind:"teeth" },
 ];
 const DESERT_PALMS = [
   [180,1160,22],[300,1060,19],[520,1160,21],[560,1240,18],[170,1470,20],[620,1470,19],[470,1470,18],[120,1280,19],
@@ -282,13 +282,13 @@ const DESERT_ZONES = [
   { id:"C", name:"Oil Refinery", x:2050, y:1240, r:125 },
 ];
 const DESERT_ROADS = [
-  { pts:[[120,820],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[1990,660],[2000,560]], w:54 },
-  { pts:[[450,820],[450,560],[620,520],[850,600],[1200,620],[1560,590],[1720,435],[1900,435]], w:44 },
-  { pts:[[320,1300],[900,1300],[1400,1300],[1900,1300],[1855,1150]], w:48 },
-  { pts:[[320,1300],[230,1080],[230,820],[450,820]], w:44 },
-  { pts:[[1200,820],[1200,1120],[1200,1300]], w:42 },
-  { pts:[[1550,760],[1800,920],[1855,1150]], w:42 },
-  { pts:[[1175,150],[1175,260],[1245,380],[1100,520],[1200,620]], w:40 },
+  { pts:[[120,820],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[1990,660],[2000,560]], w:64 },
+  { pts:[[450,820],[450,560],[620,520],[850,600],[1200,620],[1560,590],[1720,435],[1900,435]], w:54 },
+  { pts:[[320,1300],[900,1300],[1400,1300],[1900,1300],[1855,1150]], w:58 },
+  { pts:[[320,1300],[230,1080],[230,820],[450,820]], w:54 },
+  { pts:[[1200,820],[1200,1120],[1200,1300]], w:52 },
+  { pts:[[1550,760],[1800,920],[1855,1150]], w:52 },
+  { pts:[[1175,150],[1175,260],[1245,380],[1100,520],[1200,620]], w:50 },
 ];
 
 /* seeded desert ground decor: sand patches, dry tufts, stone lines */
@@ -335,17 +335,17 @@ const MAPS = {
     convoyDestName: "the crossroads",
     baseCenters: { blue: [430,560], red: [1970,1040] },
     ambientStructures: [
-      { id:"f-a", kind:"fence", team:"blue", x:760, y:880, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"f-b", kind:"fence", team:"red", x:1520, y:740, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"f-c", kind:"fence", team:"blue", x:1020, y:1230, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"radar-mid", kind:"radar", team:"red", x:1230, y:560, w:54, h:54, hp:600, maxHp:600, reload:0, label:"Radar post" },
+      { id:"f-a", kind:"fence", team:"blue", x:820, y:880, w:110, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-b", kind:"fence", team:"red", x:1540, y:716, w:110, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-c", kind:"fence", team:"blue", x:986, y:1246, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"radar-mid", kind:"radar", team:"red", x:1210, y:540, w:50, h:50, hp:600, maxHp:600, reload:0, label:"Radar post" },
     ],
     shrinkCenter: [1200, 820],
     zoneLabels: [],
     routes: [
-      { id:"north", name:"Beach lane", role:"open", pts:[[430,520],[750,515],[1200,600],[1550,560],[1950,820],[2060,1010]] },
-      { id:"centre", name:"Village road", role:"fortified", pts:[[430,620],[700,720],[1195,825],[1500,900],[1850,1180],[2060,1010]] },
-      { id:"south", name:"Bocage flank", role:"flank", pts:[[430,700],[520,1080],[900,1360],[1400,1300],[1850,1180],[2060,1010]] },
+      { id:"north", name:"Beach lane", role:"open", pts:[[430,520],[800,512],[1200,512],[1540,500],[1820,500],[1980,700],[2060,1010]] },
+      { id:"centre", name:"Village road", role:"fortified", pts:[[430,620],[720,700],[1195,825],[1560,860],[1600,1120],[1850,1180],[2060,1010]] },
+      { id:"south", name:"Bocage flank", role:"flank", pts:[[430,700],[520,1080],[760,1220],[980,1420],[1400,1300],[1850,1180],[2060,1010]] },
     ],
   },
   desert: {
@@ -375,10 +375,10 @@ const MAPS = {
     convoyDestName: "the military base",
     baseCenters: { blue: [330,1300], red: [2020,430] },
     ambientStructures: [
-      { id:"f-a", kind:"fence", team:"blue", x:760, y:900, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"f-b", kind:"fence", team:"red", x:1746, y:1080, w:14, h:120, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"f-c", kind:"fence", team:"blue", x:1080, y:1080, w:130, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"radar-mid", kind:"radar", team:"red", x:1240, y:660, w:54, h:54, hp:600, maxHp:600, reload:0, label:"Radar post" },
+      { id:"f-a", kind:"fence", team:"blue", x:736, y:916, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-b", kind:"fence", team:"red", x:1688, y:1080, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"f-c", kind:"fence", team:"blue", x:1064, y:1064, w:110, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
+      { id:"radar-mid", kind:"radar", team:"red", x:1224, y:644, w:50, h:50, hp:600, maxHp:600, reload:0, label:"Radar post" },
     ],
     shrinkCenter: [1200, 820],
     zoneLabels: [
@@ -387,9 +387,9 @@ const MAPS = {
       { id:"E", name:"Refinery", x:2050, y:905 },
     ],
     routes: [
-      { id:"north", name:"Canyon run", role:"flank", pts:[[320,1300],[450,820],[620,520],[1175,190],[1245,335],[1245,450],[1420,620],[2000,430]] },
-      { id:"centre", name:"Village road", role:"fortified", pts:[[320,1300],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[2000,560],[2000,430]] },
-      { id:"south", name:"Open desert", role:"open", pts:[[320,1300],[680,1240],[1060,1240],[1600,1300],[1900,1300],[2050,1240],[2000,760],[2000,430]] },
+      { id:"north", name:"Canyon run", role:"flank", pts:[[320,1300],[450,820],[450,560],[700,415],[1100,415],[1180,415],[1250,240],[1555,200],[1555,430],[1650,430],[2000,430]] },
+      { id:"centre", name:"Village road", role:"fortified", pts:[[320,1300],[450,820],[850,820],[1200,820],[1550,760],[1950,700],[2000,560],[2000,430]] },
+      { id:"south", name:"Open desert", role:"open", pts:[[320,1300],[680,1240],[1060,1240],[1600,1300],[1900,1300],[1900,1380],[2080,1380],[2080,1240],[2000,760],[2000,430]] },
     ],
   },
 };
@@ -400,6 +400,117 @@ let OBSTACLES = CURMAP.obstacles, TREES = CURMAP.trees, ZONES = CURMAP.zones;
 let ROADS = CURMAP.roads, GROUND_DECOR = CURMAP.decor, COVER_SPOTS = [];
 let KIT_SPOTS = CURMAP.kitSpots, CONVOY_ROUTES = CURMAP.convoyRoutes;
 let MP_FFA_SPAWNS = CURMAP.ffaSpawns;
+/* ================================================================
+   Small detail props scattered all over both maps: pebbles, grass,
+   shrubs, crates, plain barrels, sandbag piles, signs, fences,
+   rubble, shell craters, debris, bottles/cans, track ruts…
+   Purely visual (never solid, never block lanes): placement keeps
+   clear of roads, AI routes, spawns, zones and kit spots, and the
+   merged static geometry is quality-gated. Deterministic per map.
+   ================================================================ */
+const PROP_TYPES = {
+  normandy: [
+    ["pebble", 20], ["grass", 20], ["flower", 9], ["shrub", 11], ["crate", 5],
+    ["barrel", 4], ["sandpile", 4], ["sign", 3], ["fence", 3], ["rubble", 6],
+    ["crater", 5], ["debris", 5], ["bottles", 3], ["log", 3], ["ruts", 5],
+  ],
+  desert: [
+    ["pebble", 22], ["drygrass", 20], ["dryshrub", 11], ["crate", 5],
+    ["barrel", 4], ["sandpile", 5], ["sign", 3], ["fence", 3], ["rubble", 6],
+    ["crater", 5], ["debris", 5], ["bottles", 3], ["pot", 4], ["tyre", 3],
+    ["pallet", 3], ["ruts", 5],
+  ],
+};
+const PROP_MEDIUM = new Set(["crate", "barrel", "sandpile", "sign", "fence", "log", "pot", "tyre", "pallet", "shrub", "dryshrub"]);
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1;
+  const tt = clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1);
+  return Math.hypot(px - (ax + dx * tt), py - (ay + dy * tt));
+}
+function generateProps(map) {
+  let seed = map.id === "desert" ? 19910117 : 19440606;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const types = PROP_TYPES[map.id] || PROP_TYPES.normandy;
+  const totalW = types.reduce((s, x) => s + x[1], 0);
+  const pickType = () => {
+    let r = rnd() * totalW;
+    for (const [name, w] of types) { r -= w; if (r <= 0) return name; }
+    return types[0][0];
+  };
+  const solids = map.obstacles.filter((o) => SOLID_KINDS.has(o.kind));
+  const keepOut = [];
+  for (const z of map.zones) keepOut.push([z.x, z.y, 120]);
+  for (const s of map.kitSpots) keepOut.push([s[0], s[1], 86]);
+  for (const b of map.barrels) keepOut.push([b[0], b[1], 46]);
+  for (const team of ["blue", "red"]) {
+    for (const s of map.spawns[team]) keepOut.push([s[0], s[1], 96]);
+    keepOut.push([map.extract[team].x, map.extract[team].y, 96]);
+    keepOut.push([map.baseCenters[team][0], map.baseCenters[team][1], 190]);
+    for (const c of map.crates[team]) keepOut.push([c[0], c[1], 70]);
+  }
+  const clear = (x, y, medium) => {
+    if (x < 36 || x > WORLD.w - 36 || y < map.minY + 30 || y > WORLD.h - 36) return false;
+    for (const o of solids)
+      if (x > o.x - 13 && x < o.x + o.w + 13 && y > o.y - 13 && y < o.y + o.h + 13) return false;
+    for (const st of map.ambientStructures)
+      if (x > st.x - 16 && x < st.x + st.w + 16 && y > st.y - 16 && y < st.y + st.h + 16) return false;
+    for (const tr of map.trees) if (Math.hypot(x - tr.x, y - tr.y) < 30) return false;
+    for (const [kx, ky, kr] of keepOut) if (Math.hypot(x - kx, y - ky) < kr) return false;
+    const roadClear = medium ? 46 : 26;
+    for (const road of map.roads)
+      for (let i = 0; i < road.pts.length - 1; i++)
+        if (segDist(x, y, road.pts[i][0], road.pts[i][1], road.pts[i + 1][0], road.pts[i + 1][1]) < road.w / 2 + roadClear - 26) return false;
+    const routeClear = medium ? 48 : 30;
+    for (const route of map.routes)
+      for (let i = 0; i < route.pts.length - 1; i++)
+        if (segDist(x, y, route.pts[i][0], route.pts[i][1], route.pts[i + 1][0], route.pts[i + 1][1]) < routeClear) return false;
+    return true;
+  };
+  const props = [];
+  let attempts = 0;
+  while (props.length < 640 && attempts < 9000) {
+    attempts++;
+    const type = pickType();
+    const medium = PROP_MEDIUM.has(type);
+    const mode = rnd();
+    let x, y, ang = rnd() * Math.PI * 2;
+    if (mode < 0.27 && solids.length) {
+      /* clustered against building / obstacle edges: crates, barrels,
+         bottles, rubble where people actually left them */
+      const o = solids[Math.floor(rnd() * solids.length)];
+      const side = Math.floor(rnd() * 4), off = 18 + rnd() * 26;
+      if (side === 0) { x = o.x + rnd() * o.w; y = o.y - off; }
+      else if (side === 1) { x = o.x + rnd() * o.w; y = o.y + o.h + off; }
+      else if (side === 2) { x = o.x - off; y = o.y + rnd() * o.h; }
+      else { x = o.x + o.w + off; y = o.y + rnd() * o.h; }
+      if (["crate", "barrel", "bottles", "rubble", "sandpile", "pot", "pallet"].indexOf(type) < 0 && rnd() < 0.6) continue;
+    } else if (mode < 0.47) {
+      /* along road edges: signs, fences, stones, shrubs, ruts */
+      const road = map.roads[Math.floor(rnd() * map.roads.length)];
+      const i = Math.floor(rnd() * (road.pts.length - 1));
+      const ax = road.pts[i][0], ay = road.pts[i][1], bx = road.pts[i + 1][0], by = road.pts[i + 1][1];
+      const tt = rnd(), segAng = Math.atan2(by - ay, bx - ax);
+      const side = rnd() < 0.5 ? 1 : -1;
+      const off = road.w / 2 + (medium ? 30 : 14) + rnd() * 34;
+      x = ax + (bx - ax) * tt + Math.cos(segAng + Math.PI / 2) * off * side;
+      y = ay + (by - ay) * tt + Math.sin(segAng + Math.PI / 2) * off * side;
+      ang = segAng + (rnd() - 0.5) * 0.5;
+    } else {
+      x = 50 + rnd() * (WORLD.w - 100);
+      y = map.minY + 46 + rnd() * (WORLD.h - map.minY - 96);
+    }
+    if (!clear(x, y, medium)) continue;
+    if (props.some((q) => Math.abs(q.x - x) < 17 && Math.abs(q.y - y) < 17)) continue;
+    props.push({ type, x, y, ang, s: 0.75 + rnd() * 0.65, v: rnd() });
+  }
+  return props;
+}
+function propsForQuality(map, q) {
+  const all = map.props || [];
+  if (q >= 2) return all;
+  if (q === 1) return all.filter((_, i) => i % 20 < 11);
+  return all.filter((_, i) => i % 10 < 3);
+}
 function setMap(id) {
   CURMAP = mapById(id);
   OBSTACLES = CURMAP.obstacles; TREES = CURMAP.trees; ZONES = CURMAP.zones;
@@ -408,6 +519,7 @@ function setMap(id) {
   MP_FFA_SPAWNS = CURMAP.ffaSpawns;
   if (!CURMAP.coverSpots) CURMAP.coverSpots = computeCoverSpots(CURMAP);
   COVER_SPOTS = CURMAP.coverSpots;
+  if (!CURMAP.props) CURMAP.props = generateProps(CURMAP);
   return CURMAP;
 }
 /* desert sand: full speed on packed roads, slower off-road */
@@ -432,6 +544,161 @@ function slopeFactor(x, y, hull) {
 function terrainFactor(x, y) {
   if (CURMAP.sandSlow >= 1) return 1;
   return onRoad(x, y) ? 1 : CURMAP.sandSlow;
+}
+/* ================================================================
+   Tracked-vehicle drive model (shared: player, AI, MP host sim,
+   guest prediction). Fixes the "tracks sliding on ice" feel:
+   - acceleration / braking / coast curves with weight (no instant
+     full speed, no long glide to a stop)
+   - lateral grip: sideways velocity is killed in ~0.15s, the hull
+     only ever travels where the tracks point
+   - turn rate tied to speed: pivot turns are slower, moving turns
+     arc, top-speed turns scrub speed; angular acceleration limit
+     so the hull settles instead of snapping
+   - per-track ground speeds (left/right differ in turns) driving
+     tread animation, wheel spin, dust and track marks
+   - hull pitch under accel/brake + terrain, roll in turns/slopes
+   ================================================================ */
+const TANK_COLLIDE_R = 22.5; /* forgiving: < hull length/2, > hull width/2 */
+function driveInit(e) {
+  if (e._driveInit) return e;
+  e._driveInit = true;
+  e.speed = e.speed || 0; e.vx = e.vx || 0; e.vy = e.vy || 0;
+  e.turnRate = e.turnRate || 0; e.throttle = 0; e.accel = 0;
+  e.trackL = 0; e.trackR = 0; e.treadL = e.treadL || 0; e.treadR = e.treadR || 0;
+  e.latSlip = 0; e.pitch = e.pitch || 0; e.roll = e.roll || 0;
+  e._pitch = e.pitch; e._roll = e.roll; e._spd = Math.abs(e.speed);
+  e._tread = (e.treadL + e.treadR) / 2;
+  return e;
+}
+function driveReset(e, x, y, hull) {
+  driveInit(e);
+  if (x != null) e.x = x;
+  if (y != null) e.y = y;
+  if (hull != null) { e.hull = hull; e.turret = hull; }
+  e.speed = 0; e.vx = 0; e.vy = 0; e.turnRate = 0; e.throttle = 0;
+  e.trackL = 0; e.trackR = 0; e.latSlip = 0; e.pitch = 0; e.roll = 0;
+  e._pitch = 0; e._roll = 0; e._spd = 0;
+  e._markX = e.x; e._markY = e.y; e._markHull = e.hull;
+  e._px = e.x; e._py = e.y; e._hullPrev = e.hull;
+  return e;
+}
+/* opts: throttle -1..1, turn -1..1, boost (terrain/weather/engine
+   multiplier), speedScale, turnMode "steer" (player: reverse inverts
+   steering) or "hull" (AI: turn = desired hull rotation), or
+   joyWant (absolute heading) + joyMag for touch joystick. */
+function driveStep(e, def, dt, opts) {
+  driveInit(e);
+  opts = opts || {};
+  dt = clamp(dt, 0, 0.05);
+  if (dt <= 0) return e;
+  const prevSpeed = e.speed || 0;
+  const maxF = Math.max(20, def.speed * (opts.boost || 1) * (opts.speedScale || 1));
+  const maxR = maxF * 0.55;
+  let throttle = clamp(opts.throttle || 0, -1, 1);
+  let turnIn = clamp(opts.turn || 0, -1, 1);
+  if (opts.joyWant != null) {
+    const diff = angleDiff(e.hull, opts.joyWant);
+    turnIn = clamp(diff * 1.9, -1, 1);
+    throttle = Math.abs(diff) > 2.35 ? -0.35 * (opts.joyMag || 0)
+      : clamp(Math.cos(diff), -0.25, 1) * (opts.joyMag || 0);
+  }
+  e.throttle = throttle;
+  /* --- steering: authority grows from pivot to cruise, eases at top speed --- */
+  const speedFrac = clamp(Math.abs(prevSpeed) / Math.max(1, def.speed), 0, 1.25);
+  const turnAuthority = (0.58 + 0.52 * Math.min(1, speedFrac * 1.6)) *
+    (1 - 0.28 * Math.max(0, speedFrac - 0.72) / 0.53);
+  const dirSign = opts.turnMode === "hull" ? 1
+    : (throttle < -0.05 || prevSpeed < -10) ? -1 : 1;
+  const desiredTurn = turnIn * def.turn * turnAuthority * dirSign;
+  const angAccel = def.turn * 3.4;
+  e.turnRate += clamp(desiredTurn - e.turnRate, -angAccel * dt, angAccel * dt);
+  if (Math.abs(turnIn) < 0.02 && Math.abs(e.turnRate) < 0.025) e.turnRate = 0;
+  e.hull += e.turnRate * dt;
+  /* --- longitudinal: weighty accel curve, strong brakes, short coast --- */
+  const scrub = 1 - Math.min(0.34, Math.abs(e.turnRate) * 0.16 * (0.35 + speedFrac));
+  const target = (throttle >= 0 ? throttle * maxF : throttle * maxR) * scrub;
+  const dv = target - prevSpeed;
+  let rate;
+  if (Math.abs(throttle) < 0.03) rate = 150 + def.speed * 0.55;          /* coast: stops in ~0.7s */
+  else if (dv * prevSpeed < 0 || Math.abs(target) < Math.abs(prevSpeed))
+    rate = 215 + def.speed * 0.8;                                          /* braking / direction change */
+  else rate = (95 + def.speed * 0.42) * (1 - 0.45 * Math.min(1, Math.abs(prevSpeed) / maxF));
+  e.speed = prevSpeed + clamp(dv, -rate * dt, rate * dt);
+  if (Math.abs(throttle) < 0.03 && Math.abs(e.speed) < 3) e.speed = 0;
+  e.accel = (e.speed - prevSpeed) / dt;
+  /* --- lateral grip: decompose velocity, kill the sideways part fast --- */
+  const fx = Math.cos(e.hull), fy = Math.sin(e.hull), rx = -fy, ry = fx;
+  let lat = (e.vx || 0) * rx + (e.vy || 0) * ry;
+  lat *= Math.exp(-16 * dt);
+  if (Math.abs(lat) < 1.5) lat = 0;
+  e.latSlip = lat;
+  e.vx = fx * e.speed + rx * lat;
+  e.vy = fy * e.speed + ry * lat;
+  e.x += e.vx * dt;
+  e.y += e.vy * dt;
+  /* --- per-track ground speeds: right track slows in a right turn --- */
+  const halfTrack = (def.hullW || 34) * 0.5 * (e.scale || 1);
+  e.trackL = e.speed + e.turnRate * halfTrack;
+  e.trackR = e.speed - e.turnRate * halfTrack;
+  e.treadL += e.trackL * dt;
+  e.treadR += e.trackR * dt;
+  /* --- hull pitch / roll: accel squat, brake dive, turn + terrain --- */
+  const slopeAhead = elevationAt(e.x + fx * 34, e.y + fy * 34) - elevationAt(e.x - fx * 34, e.y - fy * 34);
+  const slopeSide = elevationAt(e.x + rx * 26, e.y + ry * 26) - elevationAt(e.x - rx * 26, e.y - ry * 26);
+  const pitchT = REDUCED_MOTION ? 0 : clamp(e.accel * 0.00042 + slopeAhead * 0.0035, -0.09, 0.09);
+  const rollT = REDUCED_MOTION ? 0 : clamp(e.turnRate * e.speed * 0.00016 + slopeSide * 0.0035, -0.085, 0.085);
+  const k = 1 - Math.exp(-dt * 7);
+  e.pitch += (pitchT - e.pitch) * k;
+  e.roll += (rollT - e.roll) * k;
+  e._pitch = e.pitch; e._roll = e.roll;
+  e._spd = Math.abs(e.speed);
+  e._tread = (e.treadL + e.treadR) / 2;
+  return e;
+}
+/* collision resolve + speed scrub: grinding a wall bleeds speed so
+   sliding around a corner never launches the tank. Also records the
+   true post-collision velocity (next frame's lateral grip input). */
+function driveCollide(e, dt, prevX, prevY, radius) {
+  collideCircle(e, radius || TANK_COLLIDE_R);
+  if (dt > 0) {
+    const avx = (e.x - prevX) / dt, avy = (e.y - prevY) / dt;
+    const fwd = avx * Math.cos(e.hull) + avy * Math.sin(e.hull);
+    if (Math.abs(e.speed) > 42 && Math.abs(fwd) < Math.abs(e.speed) * 0.55)
+      e.speed = Math.sign(e.speed) * Math.max(Math.abs(fwd), Math.abs(e.speed) * 0.55);
+    e.vx = avx; e.vy = avy;
+    e._spd = Math.abs(e.speed);
+  }
+  return e;
+}
+/* visual motion state for tanks we only observe (MP guests): derive
+   track speeds / tread / pitch / roll from position + hull deltas so
+   remote tanks animate with the same matched tread speed. */
+function driveObserve(e, dt) {
+  driveInit(e);
+  if (e._px == null) { e._px = e.x; e._py = e.y; e._hullPrev = e.hull; return e; }
+  dt = clamp(dt, 0.001, 0.1);
+  const vx = (e.x - e._px) / dt, vy = (e.y - e._py) / dt;
+  const fwd = vx * Math.cos(e.hull) + vy * Math.sin(e.hull);
+  const turnRate = angleDiff(e._hullPrev, e.hull) / dt;
+  e.speed += (fwd - e.speed) * Math.min(1, dt * 10);
+  e.turnRate += (clamp(turnRate, -3, 3) - e.turnRate) * Math.min(1, dt * 10);
+  e.vx = vx; e.vy = vy;
+  const halfTrack = ((e.def && e.def.hullW) || 34) * 0.5 * (e.scale || 1);
+  e.trackL = e.speed + e.turnRate * halfTrack;
+  e.trackR = e.speed - e.turnRate * halfTrack;
+  e.treadL += e.trackL * dt;
+  e.treadR += e.trackR * dt;
+  const pitchT = REDUCED_MOTION ? 0 : clamp((e._prevObsSpeed == null ? 0 : (e.speed - e._prevObsSpeed) / dt) * 0.00042, -0.09, 0.09);
+  const rollT = REDUCED_MOTION ? 0 : clamp(e.turnRate * e.speed * 0.00016, -0.085, 0.085);
+  const k = 1 - Math.exp(-dt * 7);
+  e.pitch += (pitchT - e.pitch) * k;
+  e.roll += (rollT - e.roll) * k;
+  e._pitch = e.pitch; e._roll = e.roll; e._spd = Math.abs(e.speed);
+  e._tread = (e.treadL + e.treadR) / 2;
+  e._prevObsSpeed = e.speed;
+  e._px = e.x; e._py = e.y; e._hullPrev = e.hull;
+  return e;
 }
 /* per-map weather: Normandy fog/rain/dust, desert dust/sandstorm */
 function rollWeather(current) {
@@ -609,8 +876,15 @@ function angleDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -
 function angleLerp(a, b, t) { return a + angleDiff(a, b) * Math.min(1, t); }
 const dist2 = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
 /* destruction state lives in G (per match) — declared below, used via G.* */
-function rectPushOut(p, r, o) {
-  const cx = clamp(p.x, o.x, o.x + o.w), cy = clamp(p.y, o.y, o.y + o.h);
+/* forgiving collision: the solid core is inset a few units inside the
+   visual footprint, so tanks slide around corners instead of snagging
+   on building edges. Shells / LOS still use the full visual rect. */
+const collisionInset = (o) => Math.min(5, o.w * 0.16, o.h * 0.16);
+function rectPushOut(p, r, o, inset) {
+  const ins = inset || 0;
+  const ox = o.x + ins, oy = o.y + ins;
+  const ow = Math.max(4, o.w - ins * 2), oh = Math.max(4, o.h - ins * 2);
+  const cx = clamp(p.x, ox, ox + ow), cy = clamp(p.y, oy, oy + oh);
   const dx = p.x - cx, dy = p.y - cy, d2 = dx * dx + dy * dy;
   if (d2 >= r * r) return;
   if (d2 > 0.01) {
@@ -619,13 +893,13 @@ function rectPushOut(p, r, o) {
     return;
   }
   /* centre inside the rect: leave by the nearest face */
-  const left = p.x - o.x, right = o.x + o.w - p.x;
-  const top = p.y - o.y, bottom = o.y + o.h - p.y;
+  const left = p.x - ox, right = ox + ow - p.x;
+  const top = p.y - oy, bottom = oy + oh - p.y;
   const m = Math.min(left, right, top, bottom);
-  if (m === left) p.x = o.x - r;
-  else if (m === right) p.x = o.x + o.w + r;
-  else if (m === top) p.y = o.y - r;
-  else p.y = o.y + o.h + r;
+  if (m === left) p.x = ox - r;
+  else if (m === right) p.x = ox + ow + r;
+  else if (m === top) p.y = oy - r;
+  else p.y = oy + oh + r;
 }
 function collideCircle(p, r) {
   /* several passes so corners / neighbouring objects fully resolve:
@@ -637,16 +911,16 @@ function collideCircle(p, r) {
       if (G.destroyedObstacles.has(oi)) continue;
       const o = OBSTACLES[oi];
       if (!SOLID_KINDS.has(o.kind)) continue; /* craters/trenches: drive in */
-      rectPushOut(p, r, o);
+      rectPushOut(p, r, o, collisionInset(o));
     }
     for (const st of G.structures) {
       if (st.hp <= 0) continue;
-      rectPushOut(p, r, st);
+      rectPushOut(p, r, st, Math.min(4, st.w * 0.14, st.h * 0.14));
     }
     for (let ti = 0; ti < TREES.length; ti++) {
       if (G.destroyedTrees.has(ti)) continue;
       const t = TREES[ti], dx = p.x - t.x, dy = p.y - t.y;
-      const min = r + Math.max(7, t.r * 0.34), d2 = dx * dx + dy * dy;
+      const min = r + Math.max(5.5, t.r * 0.26), d2 = dx * dx + dy * dy;
       if (d2 < min * min) {
         if (d2 > 0.01) { const d = Math.sqrt(d2); p.x = t.x + (dx / d) * min; p.y = t.y + (dy / d) * min; }
         else p.x = t.x + min;
@@ -660,15 +934,17 @@ function pointBlocked(x, y, r) {
     if (G.destroyedObstacles.has(oi)) continue;
     const o = OBSTACLES[oi];
     if (!SOLID_KINDS.has(o.kind)) continue;
-    if (x > o.x - r && x < o.x + o.w + r && y > o.y - r && y < o.y + o.h + r) return true;
+    const ins = collisionInset(o);
+    if (x > o.x + ins - r && x < o.x + o.w - ins + r && y > o.y + ins - r && y < o.y + o.h - ins + r) return true;
   }
   for (const st of G.structures) {
-    if (st.hp > 0 && x > st.x - r && x < st.x + st.w + r && y > st.y - r && y < st.y + st.h + r) return true;
+    const ins = Math.min(4, st.w * 0.14, st.h * 0.14);
+    if (st.hp > 0 && x > st.x + ins - r && x < st.x + st.w - ins + r && y > st.y + ins - r && y < st.y + st.h - ins + r) return true;
   }
   for (let ti = 0; ti < TREES.length; ti++) {
     if (G.destroyedTrees.has(ti)) continue;
     const t = TREES[ti];
-    if (Math.hypot(x - t.x, y - t.y) < r + Math.max(7, t.r * 0.34)) return true;
+    if (Math.hypot(x - t.x, y - t.y) < r + Math.max(5.5, t.r * 0.26)) return true;
   }
   return false;
 }
@@ -887,7 +1163,7 @@ function nearestCoverSpot(x, y, maxD) {
   let best = null, bestD = maxD || 760;
   for (const sp of COVER_SPOTS) {
     const d = dist2(x, y, sp.x, sp.y);
-    if (d < bestD && !pointBlocked(sp.x, sp.y, 26)) { bestD = d; best = sp; }
+    if (d < bestD && !pointBlocked(sp.x, sp.y, 22)) { bestD = d; best = sp; }
   }
   return best;
 }
@@ -896,7 +1172,7 @@ function nearestCoverSpot(x, y, maxD) {
    Tactical layer: tank-tank separation, route following, shared
    AI combat positioning (solo + multiplayer AI use the same brain)
    ================================================================ */
-const tankRadius = (e) => e.boss ? 74 : 27;
+const tankRadius = (e) => e.boss ? 68 : 25;
 const tankAlive = (e) => e && !e.dead && e.hp > 0;
 /* Positional separation with sliding: only the normal (overlap) axis is
    corrected, tangential motion is untouched, so tanks scrape past each
@@ -934,7 +1210,7 @@ function separateTanks(list) {
         }
       }
     }
-    for (const e of alive) if (!e.immovable) collideCircle(e, e.boss ? 66 : 26);
+    for (const e of alive) if (!e.immovable) collideCircle(e, e.boss ? 60 : TANK_COLLIDE_R);
     if (!moved) break;
   }
   return maxOverlap;
