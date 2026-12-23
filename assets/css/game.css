@@ -375,6 +375,17 @@
   .hudbtns { position: absolute; right: 12px; top: 10px; }
   #hudPad { top: 64px; }
   #hudFeed { top: 168px; left: 12px; }
+  #hudKillFeed { top: 168px; right: 12px; max-width: min(360px, 62vw); display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+  #hudKillFeed div { background: linear-gradient(270deg, rgba(24,26,19,.9), rgba(24,26,19,.45)); border-right: 3px solid #e07b24; border-radius: 6px; padding: 6px 11px; font-size: 13.5px; font-weight: 700; line-height: 1.35; text-align: right; animation: kfIn .22s ease-out; }
+  #hudKillFeed div.mine { border-right-color: #e05545; color: #ffd9d2; }
+  @keyframes kfIn { from { transform: translateX(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #hudMedal { top: 24%; left: 50%; transform: translateX(-50%) scale(.92); text-align: center; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; }
+  #hudMedal.on { opacity: 1; transform: translateX(-50%) scale(1); }
+  #hudMedal .medal-title { font-family: "Arial Narrow","Liberation Sans Narrow",system-ui,sans-serif; font-size: clamp(30px, 5.2vw, 52px); font-weight: 900; letter-spacing: .08em; color: #ffd76a; text-shadow: 0 2px 0 #7a4a12, 0 4px 18px rgba(0,0,0,.75); text-transform: uppercase; }
+  #hudMedal .medal-sub { font-size: 15px; font-weight: 750; color: #fff; text-shadow: 0 1px 6px #000; margin-top: 2px; }
+  #hudStreak { top: calc(24% + 86px); left: 50%; transform: translateX(-50%); font-weight: 900; letter-spacing: .14em; font-size: 14px; color: #ffb45a; text-shadow: 0 1px 6px #000; text-transform: uppercase; }
+  @media (max-width: 720px) { #hudKillFeed { top: 196px; } #hudMedal { top: 30%; } #hudStreak { top: calc(30% + 74px); } }
+  @media (prefers-reduced-motion: reduce) { #hudKillFeed div { animation: none; } #hudMedal { transition: none; } }
   #hudBottom { left: 50%; transform: translateX(-50%); width: min(430px, 94vw);
     bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     text-align: center; }
