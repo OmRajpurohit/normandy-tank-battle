@@ -442,7 +442,7 @@ function frame() {
   const frameMs = now - lastFrame;
   const dt = clamp(frameMs / 1000, 0, 0.05);
   lastFrame = now;
-  if (G.screen === "battle" && frameMs > 0 && frameMs < 250) qualityTick(frameMs);
+  if (G.screen === "battle" && frameMs > 0 && frameMs < 4000) qualityTick(frameMs);
   try {
     /* poll controller every frame, everywhere */
     activePad = pickGamepad();
