@@ -233,7 +233,7 @@
               <button type="button" data-quality="high" aria-pressed="false">High</button>
               <button type="button" data-quality="low" aria-pressed="false">Low</button>
             </div>
-            <p class="hint">3D battlefield with sun shadows, leaf-card foliage and filmic post-processing. Auto trims shadow size, particles and resolution if the frame rate dips, so it stays smooth.</p>
+            <p class="hint">3D battlefield with crisp sun shadows, detailed tank tracks and filmic post-processing. Auto trims shadow size, particles and resolution if the frame rate dips, so it stays smooth.</p>
             <div class="row" style="margin-top:8px">
               <button type="button" class="switch" id="tglGrain" aria-pressed="true"><span class="track"></span>Film grain &amp; vignette</button>
             </div>
@@ -258,9 +258,9 @@
           <li><strong>Controller:</strong> left stick / D-pad drives · right stick aims (aim assist helps) · <strong>RT/R2 or A</strong> fires · <strong>Y</strong> ammo · <strong>B</strong> landmine · hold <strong>X</strong> repair · <strong>LB/RB</strong> squad command · <strong>Start</strong> pause · <strong>Back</strong> scoreboard. The controller <strong>vibrates when your tank is hit</strong>.</li>
           <li><strong>Keyboard:</strong> <strong>W/S</strong> drive · <strong>A/D</strong> turn · <strong>←/→</strong> turret · <strong>↑/↓</strong> aim range · <strong>Space</strong> fire · <strong>Shift</strong> boost · <strong>1/2/3</strong> ammo · <strong>F</strong> mine · <strong>Z/X/C</strong> squad · <strong>R</strong> repair · <strong>Esc/P</strong> pause · <strong>M</strong> mute. Mouse aims, click fires.</li>
           <li><strong>Touch:</strong> left joystick drives, tap/drag to aim, FIRE shoots.</li>
-          <li><strong>Hiding:</strong> stop still beside a hedgerow, haystack, ruin, sandbags or trees — or inside a crater/trench — and you go <strong>HIDDEN</strong>: enemy AI spots you much later and aim assist loses lock. Firing or moving reveals you. Cover blocks shells, so shoot from behind it.</li>
+          <li><strong>Hiding:</strong> stop still beside a stone wall, building, rock, haystack, sandbags or trees — or inside a crater/trench — and you go <strong>HIDDEN</strong>: enemy AI spots you much later and aim assist loses lock. Firing or moving reveals you. Cover blocks shells, so shoot from behind it.</li>
           <li><strong>Operation: Desert Storm:</strong> village, military base, rocky canyon, open dunes and an oil refinery. Sand slows you off-road — desert roads are full speed. Watch for <strong>sandstorms</strong> (short view, weak radar) and shoot the refinery <strong>fuel tanks</strong> from a safe distance: they chain-explode.</li>
-          <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair stations</strong> (glowing ✚, light beam, minimap marker) refill 60% HP over ~2s and respawn on a timer ring. <strong>Landmines</strong> blink while arming — green light = friendly, red = hostile, and a red ⚠ HUD warning with direction appears when one is close. Tracks grip: no ice-sliding, pivot turns are slower than moving turns.</li>
+          <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair stations</strong> (glowing ✚, light beam, minimap marker) refill 60% HP over ~2s and respawn on a timer ring. <strong>Landmines are an instant knockout:</strong> an armed hostile mine smashes any tank that drives over it in one blast — full HP, armour and spawn shield do not save you. Friendly mines never trigger on your own team, and mines cannot be planted near spawn points. They blink while arming — green light = friendly, red = hostile, and a red ⚠ HUD warning with direction appears when one is close. Shoot a spotted enemy mine to clear it. Tracks grip: no ice-sliding, pivot turns are slower than moving turns.</li>
         </ul>
       </section>
     </div>
@@ -325,6 +325,9 @@
   <div class="hud" id="hudBoss"><div class="lbl">☠ LANDKREUZER “MAUS PRIME”</div><div class="bar"><i id="bossFill" style="width:100%"></i></div></div>
   <div class="hud" id="hudBanner"></div>
   <div class="hud" id="hudFeed"></div>
+  <div class="hud" id="hudKillFeed" aria-live="polite"></div>
+  <div class="hud" id="hudMedal"><div class="medal-title"></div><div class="medal-sub"></div></div>
+  <div class="hud" id="hudStreak"></div>
   <div class="hud" id="hudBottom">
     <div id="mineWarn" role="alert"></div>
     <div id="hpBar"><div id="hpFill" style="width:100%"></div></div>
