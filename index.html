@@ -177,7 +177,7 @@
             <div class="row" style="margin-top:12px">
               <button type="button" class="switch" id="mpAutoBalance" aria-pressed="true"><span class="track"></span>Auto-balance teams at start</button>
             </div>
-            <p class="hint" style="margin-top:10px">Friendly fire is off in Teams mode. Hold <strong>X</strong> (controller) or <strong>R</strong> to repair slowly; repair kits refill 60% HP. Everyone needs internet; the host should keep their tab active. Up to 8 human players — AI fill only takes the remaining tank slots.</p>
+            <p class="hint" style="margin-top:10px">Friendly fire is off in Teams mode. Hold <strong>X</strong> (controller) or <strong>R</strong> to repair slowly; repair kits (green cross stations, marked ✚ on the minimap) refill 60% HP over about 2 seconds. Red ⚠ warning = hostile landmine nearby. Everyone needs internet; the host should keep their tab active. Up to 8 human players — AI fill only takes the remaining tank slots.</p>
           </div>
         </div>
       </div>
@@ -260,7 +260,7 @@
           <li><strong>Touch:</strong> left joystick drives, tap/drag to aim, FIRE shoots.</li>
           <li><strong>Hiding:</strong> stop still beside a hedgerow, haystack, ruin, sandbags or trees — or inside a crater/trench — and you go <strong>HIDDEN</strong>: enemy AI spots you much later and aim assist loses lock. Firing or moving reveals you. Cover blocks shells, so shoot from behind it.</li>
           <li><strong>Operation: Desert Storm:</strong> village, military base, rocky canyon, open dunes and an oil refinery. Sand slows you off-road — desert roads are full speed. Watch for <strong>sandstorms</strong> (short view, weak radar) and shoot the refinery <strong>fuel tanks</strong> from a safe distance: they chain-explode.</li>
-          <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair kits</strong> refill 60% HP.</li>
+          <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair stations</strong> (glowing ✚, light beam, minimap marker) refill 60% HP over ~2s and respawn on a timer ring. <strong>Landmines</strong> blink while arming — green light = friendly, red = hostile, and a red ⚠ HUD warning with direction appears when one is close. Tracks grip: no ice-sliding, pivot turns are slower than moving turns.</li>
         </ul>
       </section>
     </div>
@@ -326,6 +326,7 @@
   <div class="hud" id="hudBanner"></div>
   <div class="hud" id="hudFeed"></div>
   <div class="hud" id="hudBottom">
+    <div id="mineWarn" role="alert"></div>
     <div id="hpBar"><div id="hpFill" style="width:100%"></div></div>
     <div id="hpText"></div>
     <div id="reloadBar"><div id="reloadFill" style="width:100%"></div></div>
