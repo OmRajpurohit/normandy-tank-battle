@@ -794,13 +794,20 @@ function mpApplyEvent(ev) {
       explode(ev.x, ev.y, true, { kind: "silent" });
       break;
     case "ko":
-      if (p) { explode(p.x, p.y, true); }
+      if (p) {
+        explode(p.x, p.y, true, ev.mine ? { kind: "mine" } : undefined);
+        if (ev.mine) { p.tossAt = performance.now(); p.tossDir = Math.random() < 0.5 ? -1 : 1; }
+      }
+      killFeedPush(ev.mine ? "💣 MINE KILL — your tank was smashed" :
+        "☠ Your tank was knocked out", ev.mine);
       rumbleKnockout();
       break;
     case "kill":
       G.hitMarkerUntil = performance.now() + 350; G.hitMarkerKill = true;
-      say("💥 You knocked out " + ev.victim + "!");
-      onPlayerKill();
+      say(ev.mine ? "💣 MINE KILL — " + ev.victim + " smashed!" :
+        "💥 You knocked out " + ev.victim + "!");
+      onPlayerKill(ev.victim, { mine: !!ev.mine });
+      if (ev.mine) unlock("miner");
       break;
     case "hitmarker":
       G.hitMarkerUntil = performance.now() + 350; G.hitMarkerKill = !!ev.kill;
@@ -900,6 +907,8 @@ function mpResetWorld() {
   G.kits = KIT_SPOTS.slice(0, 3).map((pt, i) => ({ id: i, x: pt[0], y: pt[1], at: now }));
   G.kitRespawns = [];
   G.weather = "clear"; G.radarOutUntil = 0; G.banner = null;
+  G.killFeed = []; G.medal = null; G.pings = []; G.killStreak = 0; G.bestStreak = 0;
+  G.lastKillAt = 0; G.firstBloodDone = false;
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0;
   G.xpEarned = 0; G.deaths = 0; G.squadCmd = "attack";
   G.lockId = null; G.lockTarget = null; G.aimDist = 430; G.feed = [];
@@ -1399,8 +1408,13 @@ function mpDamageEntity(victim, rawDmg, attackerId, crit, opts) {
   opts = opts || {};
   const now = performance.now();
   if (!victim || victim.dead || MP.phase !== "match") return false;
-  if (now < victim.protectUntil) return false;
-  const dmg = Math.max(1, Math.min(320, Math.round(rawDmg)));
+  const instant = !!opts.instant; /* landmine: smashes at once, shield or not */
+  if (!instant && now < victim.protectUntil) return false;
+  const dmg = instant ? victim.hp : Math.max(1, Math.min(320, Math.round(rawDmg)));
+  if (instant) {
+    victim.tossAt = now; victim.tossDir = Math.random() < 0.5 ? -1 : 1;
+    floatText(victim.x, victim.y - 44, "💣 MINE — INSTANT KO!", "#ff8a5c", 20);
+  }
   victim.hp -= dmg;
   victim.shake = Math.min(10, victim.shake + (REDUCED_MOTION ? 1.5 : 5));
   floatText(victim.x, victim.y - 30, "-" + dmg + (crit ? " CRIT!" : ""), crit ? "#ff8a5c" : "#ffd9a8");
@@ -1422,25 +1436,33 @@ function mpDamageEntity(victim, rawDmg, attackerId, crit, opts) {
     return false;
   }
   victim.hp = 0; victim.dead = true; victim.respawnIn = 3; victim.deaths++;
-  explode(victim.x, victim.y, true);
+  explode(victim.x, victim.y, true, instant ? { kind: "mine" } : undefined);
+  pingAt(victim.x, victim.y, instant ? "#ff5040" : "#ffd76a");
   dropKit(victim.x + 40, victim.y + 30);
   if (victim.id === "host") { G.deaths++; rumbleKnockout(); }
-  else if (victim.human) mpSendToPlayer(victim.id, { t: "ev", kind: "ko" });
+  else if (victim.human) mpSendToPlayer(victim.id, { t: "ev", kind: "ko", mine: instant });
   if (attacker && attacker.id !== victim.id) {
     attacker.kills++;
     if (MP.settings.teams && attacker.team !== victim.team) G.score[attacker.team]++;
     if (attacker.id === "host") {
       G.hitMarkerUntil = now + 350; G.hitMarkerKill = true;
-      onPlayerKill();
+      onPlayerKill(victim.name, { mine: instant, x: victim.x, y: victim.y,
+        dist: dist2(attacker.x, attacker.y, victim.x, victim.y) });
+      if (instant) unlock("miner");
     } else if (attacker.human) {
-      mpSendToPlayer(attacker.id, { t: "ev", kind: "kill", victim: victim.name });
+      mpSendToPlayer(attacker.id, { t: "ev", kind: "kill", victim: victim.name, mine: instant });
     }
   } else if (MP.settings.teams) {
     // environmental knockout: opposing team scores
     G.score[victim.team === "blue" ? "red" : "blue"]++;
   }
-  mpFeed("💥 " + (attacker && attacker.id !== victim.id ? attacker.name + " knocked out " : "") +
-    victim.name + (crit ? " with a rear critical!" : attacker ? "!" : " was knocked out!"));
+  const feedText = instant
+    ? "💣 MINE KILL — " + victim.name + " was smashed" +
+      (attacker && attacker.id !== victim.id ? " by " + attacker.name + "'s mine!" : "!")
+    : "💥 " + (attacker && attacker.id !== victim.id ? attacker.name + " knocked out " : "") +
+      victim.name + (crit ? " with a rear critical!" : attacker ? "!" : " was knocked out!");
+  killFeedPush(feedText, instant);
+  mpFeed(feedText);
   mpCheckWin();
   return true;
 }
@@ -1641,8 +1663,8 @@ function mpAiInput(bot, dt, now) {
   let blocked = probeBlocked(want, 84) || probeBlocked(want, 48);
   for (const m of G.mines) {
     const hostileMine = MP.settings.teams ? m.team !== bot.team : m.ownerId !== bot.id;
-    if (hostileMine && dist2(bot.x, bot.y, m.x, m.y) < 120) {
-      want = Math.atan2(bot.y - m.y, bot.x - m.x);
+    if (hostileMine && now >= (m.armAt || 0) && dist2(bot.x, bot.y, m.x, m.y) < 205) {
+      want = Math.atan2(bot.y - m.y, bot.x - m.x) + bot.strafe * 0.85;
       blocked = false;
     }
   }
@@ -1748,11 +1770,17 @@ function mpStepEntity(e, dt, now) {
   if ((inp.mineSeq || 0) > e.lastMineSeq) {
     e.lastMineSeq = inp.mineSeq;
     if (e.mineCount > 0) {
-      e.mineCount--;
       const mSpot = mineDeploySpot(e);
+      if (!mineSpotAllowed(mSpot.x, mSpot.y)) {
+        if (e.id === "host") say("🚫 Too close to a spawn point — mines can't be planted there.");
+        else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed",
+          text: "🚫 Too close to a spawn point — mines can't be planted there." });
+      } else {
+      e.mineCount--;
       deployMine(mSpot.x, mSpot.y, e.team, e.id);
-      if (e.id === "host") say("Landmine deployed (" + e.mineCount + " left) — arming…");
+      if (e.id === "host") say("💣 Landmine deployed (" + e.mineCount + " left) — arming… it smashes any enemy tank that drives over it.");
       else if (G.player && dist2(e.x, e.y, G.player.x, G.player.y) < 560) sfx.mineArm(e.x, e.y);
+      }
     } else if (e.id === "host") {
       say("No landmines left — resupply from a drop or repair kit.");
     } else if (e.human) {
@@ -1883,10 +1911,11 @@ function mpWorldEvents(dt, now) {
       if (e.dead || e.id === m.ownerId) continue;
       if (MP.settings.teams && e.team === m.team) continue;
       if (dist2(e.x, e.y, m.x, m.y) < 40) {
-        const killed = mpDamageEntity(e, 230, m.ownerId, false);
+        const killed = mpDamageEntity(e, e.hp, m.ownerId, false, { instant: true });
         if (killed && m.ownerId === "host") unlock("miner");
-        if (e.id === "host") say("💥 You drove over a landmine!");
-        else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed", text: "💥 You drove over a landmine!" });
+        if (e.id === "host") say("💣 You drove over a landmine — smashed instantly!");
+        else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed",
+          text: "💣 You drove over a landmine — smashed instantly!" });
         triggered = true;
         break;
       }

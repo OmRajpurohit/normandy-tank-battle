@@ -303,10 +303,10 @@ const GL3D = (() => {
     const T = {};
     T.white = makeTex(64, (g,S)=>{ g.fillStyle="#fff"; g.fillRect(0,0,S,S); }, { bump:0 });
     T.grass = makeTex(512,(g,S)=>{
-      noiseFill(g,S,[[0,[66,76,44]],[0.45,[88,98,58]],[0.75,[108,116,72]],[1,[130,134,90]]],5,3,24);
-      blotch(g,S,16,["rgba(122,104,62,0.55)","rgba(70,84,42,0.55)","rgba(150,152,92,0.5)"],0.4);
+      noiseFill(g,S,[[0,[82,84,58]],[0.45,[102,104,72]],[0.75,[122,122,86]],[1,[144,140,102]]],5,3,24);
+      blotch(g,S,18,["rgba(140,116,74,0.55)","rgba(96,100,66,0.5)","rgba(164,152,104,0.5)","rgba(110,92,62,0.45)"],0.42);
       for (let i=0;i<5200;i++){ const x=rnd()*S,y=rnd()*S;
-        g.strokeStyle=["#7a8a58","#52603a","#8c9a68","#68784a","#a2aa80"][(rnd()*5)|0];
+        g.strokeStyle=["#8a8c64","#6c7050","#9a9a74","#7c7e5c","#b0aa88"][(rnd()*5)|0];
         g.globalAlpha=0.5+rnd()*0.5; g.lineWidth=1.1;
         g.beginPath();g.moveTo(x,y);g.lineTo(x+(rnd()-0.5)*5,y-4-rnd()*7);g.stroke(); }
       g.globalAlpha=1;
@@ -376,7 +376,7 @@ const GL3D = (() => {
       windowsDetailed(g,S,3,2,"#e8dfc8","#5c7082","#5c6a52");
       streaks(g,S,14,"rgba(70,72,58,0.5)",0.45,0.5); }, { bump:3.2 });
     T.concrete = makeTex(512,(g,S)=>{
-      noiseFill(g,S,[[0,[140,136,124]],[0.5,[166,162,148]],[1,[190,186,170]]],4,3,24);
+      noiseFill(g,S,[[0,[132,132,128]],[0.5,[158,158,152]],[1,[184,184,176]]],4,3,24);
       g.fillStyle="rgba(88,86,78,0.65)";
       g.fillRect(0,S/2-2,S,4); g.fillRect(S/2-2,0,4,S);
       g.fillStyle="rgba(255,252,240,0.25)"; g.fillRect(0,S/2+2,S,2); g.fillRect(S/2+2,0,2,S);
@@ -390,7 +390,7 @@ const GL3D = (() => {
       streaks(g,S,22,"rgba(92,90,80,0.55)",0.5,0.6);
       speckle(g,S,3800,["#8d8a80","#d0cdc0","#76736a"],0.8,2.8,0.55); }, { bump:2.4 });
     T.rock = makeTex(512,(g,S)=>{
-      noiseFill(g,S,[[0,[96,72,50]],[0.4,[134,104,72]],[0.72,[168,136,96]],[1,[196,164,120]]],4,4,32);
+      noiseFill(g,S,[[0,[92,78,62]],[0.4,[126,108,86]],[0.72,[156,136,110]],[1,[182,162,134]]],4,4,32);
       /* sedimentary strata */
       for (let y=0;y<S;){
         const hh=16+rnd()*38;
@@ -524,8 +524,8 @@ const GL3D = (() => {
       streaks(g,S,20,"rgba(110,74,44,0.55)",0.5,0.4);
       speckle(g,S,4200,[dust,"rgba(30,30,22,0.6)","rgba(255,246,220,0.4)"],0.8,3,0.55);
       blotch(g,S,12,["rgba(150,128,88,0.4)"],0.35); }, { bump:2.0 });
-    T.camo = camo("#7e8768", ["#6a7556","#8c9474","#5c684a","#9aa07e","#74805e"], "#b8a888");
-    T.camoDesert = camo("#c4aa7c", ["#b19868","#d2bc8e","#a3895a","#dec69c","#b7a06e"], "#ecd8ae");
+    T.camo = camo("#767a5e", ["#646850","#84866a","#565c46","#8e9074","#6c7056"], "#b8a888");
+    T.camoDesert = camo("#b8a076", ["#a48c62","#c4ae84","#978254","#d0ba92","#ac9668"], "#e2cfa4");
     T.track = makeTex(256,(g,S)=>{
       g.fillStyle="#2e2e2a"; g.fillRect(0,0,S,S);
       const lw=S/4;
@@ -549,7 +549,7 @@ const GL3D = (() => {
       }
       speckle(g,S,2600,["#7a6440","#1c1c18","#9a8256","#5c4c32"],0.8,3.2,0.65); }, { bump:3.6 });
     T.foliage = makeTex(512,
-      leafTexture(["#2e4226","#384e2c","#425a33","#4e663a","#5a7242","#677e4a","#758a54","#82945e"],
+      leafTexture(["#46543a","#525e46","#5e6a52","#6a765e","#768268","#828a72","#8e947c","#9a9e86"],
         "#4a3826", 1750, 29), { bump:0 });
     T.scrub = makeTex(512,
       leafTexture(["#565e36","#666e40","#76784a","#848254","#918a5c","#a09468","#6a7442","#aa9c72"],
@@ -579,7 +579,7 @@ const GL3D = (() => {
         const len=S*0.42*Math.sin(Math.min(1,t*1.15)*Math.PI*0.62)*(1-t*0.35);
         for (const sd of [-1,1]){
           const tipX=x+len*0.52, tipY=y+sd*len;
-          const col=["#3e562a","#4a6531","#56743a","#648244","#72904e"][(rnd()*5)|0];
+          const col=["#4a5a3c","#566646","#627252","#6e7e5c","#7a8866"][(rnd()*5)|0];
           g.fillStyle=col; g.globalAlpha=0.96;
           g.beginPath();
           g.moveTo(x,y);
@@ -679,7 +679,7 @@ const GL3D = (() => {
       vec3 p=vShadow.xyz/vShadow.w;
       p=p*0.5+0.5;
       if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0||p.z>1.0) return 1.0;
-      float bias=0.0011+0.0022*(1.0-max(dot(N,uSunDir),0.0));
+      float bias=0.0007+0.0016*(1.0-max(dot(N,uSunDir),0.0));
       float texel=1.0/${"$"}{SHADOW_TEXEL};
       float rot=hash21(gl_FragCoord.xy)*6.2831;
       float cr=cos(rot), sr=sin(rot);
@@ -687,11 +687,11 @@ const GL3D = (() => {
       for(int i=0;i<8;i++){
         float fi=float(i);
         vec2 off=vec2(cos(fi*2.4),sin(fi*2.4))*(0.6+fi*0.22);
-        off=mat2(cr,-sr,sr,cr)*off*texel*1.9;
+        off=mat2(cr,-sr,sr,cr)*off*texel*1.3;
         float d=texture2D(uShadow,p.xy+off).r;
         sum+=(p.z-bias<=d)?1.0:0.0;
       }
-      return mix(0.12,1.0,sum/8.0);
+      return mix(0.05,1.0,sum/8.0);
     }
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
     void main(){
@@ -703,8 +703,8 @@ const GL3D = (() => {
         vec3 hor=uFogCol*1.06;
         vec3 col=mix(hor,zen,pow(clamp(h*2.15,0.0,1.0),0.55));
         float sd=max(dot(dir,uSunDir),0.0);
-        col+=vec3(1.0,0.72,0.42)*pow(sd,7.0)*0.34;
-        col+=vec3(1.0,0.8,0.52)*pow(sd,90.0)*0.85;
+        col+=vec3(1.0,0.86,0.64)*pow(sd,7.0)*0.26;
+        col+=vec3(1.0,0.9,0.72)*pow(sd,90.0)*0.8;
         col+=vec3(1.0,0.92,0.78)*smoothstep(0.99925,0.99965,sd)*4.2;
         if(dir.y>0.012 && uCloudAmt>0.01){
           vec2 cuv=dir.xz/(dir.y+0.14)*1.35+vec2(uTime*0.0045,uTime*0.0016);
@@ -745,11 +745,14 @@ const GL3D = (() => {
         N=normalize(N+vec3(w1*0.055,0.0,w2*0.055));
       }
       float ndlRaw=dot(N,uSunDir);
-      float wrap=mix(0.1,0.72,uLeaf);
+      float wrap=mix(0.04,0.72,uLeaf);
       float diffuse=clamp((ndlRaw+wrap)/(1.0+wrap),0.0,1.0);
       vec3 hemi=mix(uGroundCol,uSkyCol,clamp(N.y*0.5+0.5,0.0,1.0));
       float sh=shadowFactor(N);
-      vec3 col=base.rgb*(hemi*(1.0+uLeaf*0.35)+uSunCol*diffuse*sh);
+      float ao=0.7+0.3*clamp(N.y*0.5+0.5,0.0,1.0);
+      vec3 col=base.rgb*(hemi*ao*(1.0+uLeaf*0.35)+uSunCol*diffuse*sh);
+      float rim=pow(1.0-max(dot(N,V),0.0),3.0);
+      col+=uSkyCol*rim*0.22*(0.35+0.65*sh)*(1.0-uLeaf*0.6);
       /* sun shining through leaves */
       float th=clamp(dot(V,-uSunDir),0.0,1.0);
       float through=th*th*th*uLeaf;
@@ -783,7 +786,7 @@ const GL3D = (() => {
       fogF*=exp(-max(vPos.y-10.0,0.0)*0.0011);
       float sa=max(dot(-V,uSunDir),0.0);
       float sunAmt=sa*sa*sa*sa;
-      vec3 fogCol=mix(uFogCol,vec3(1.05,0.72,0.42),sunAmt*0.55);
+      vec3 fogCol=mix(uFogCol,vec3(1.02,0.88,0.68),sunAmt*0.38);
       col=mix(col,fogCol,clamp(fogF*uFogScale,0.0,1.0));
       if(uLinearOut>0.5){
         gl_FragColor=vec4(col*0.55,base.a);
@@ -791,7 +794,7 @@ const GL3D = (() => {
         col=aces(col*1.12);
         col=sqrt(col)*(0.93+0.07*col);
         float lum=dot(col,vec3(0.299,0.587,0.114));
-        col=mix(vec3(lum),col,1.07);
+        col=mix(vec3(lum),col,0.96);
         vec2 q=gl_FragCoord.xy/uRes-0.5;
         col*=1.0-dot(q,q)*0.5*uGrade;
         gl_FragColor=vec4(col,base.a);
@@ -844,8 +847,8 @@ const GL3D = (() => {
       col=aces(col*uExposure);
       col=sqrt(col)*(0.93+0.07*col);
       float lum=dot(col,vec3(0.299,0.587,0.114));
-      col=mix(vec3(lum),col,1.08);
-      col*=vec3(1.03,1.0,0.97);
+      col=mix(vec3(lum),col,0.94);
+      col*=vec3(1.015,1.0,0.99);
       col*=1.0-r2*0.62*uGrade;
       col+=(hash21(gl_FragCoord.xy+fract(uTime)*371.0)-0.5)*0.028*uGrade;
       gl_FragColor=vec4(col,1.0);
@@ -1322,10 +1325,13 @@ const GL3D = (() => {
           if (h>34) c=[0.82,0.71,0.58,1];
           c=[c[0]*(1-slope*0.24), c[1]*(1-slope*0.27), c[2]*(1-slope*0.22), 1];
         } else {
-          c=[0.72+n1*0.22+n2*0.06, 0.78+n1*0.18+n2*0.05, 0.62+n1*0.15, 1];
+          c=[0.94+n1*0.2+n2*0.05, 0.92+n1*0.16+n2*0.04, 0.78+n1*0.13, 1];
+          const fld=hash(Math.floor(x/540), Math.floor(y/400));
+          if (fld<0.3) c=[c[0]*1.14, c[1]*1.06, c[2]*0.8, 1];        /* dry straw field */
+          else if (fld<0.52) c=[c[0]*0.94, c[1]*0.82, c[2]*0.68, 1]; /* ploughed earth */
           if (y<345){ const t=clamp((345-y)/90,0,1);
-            c=[c[0]+(1.22-c[0])*t, c[1]+(1.1-c[1])*t, c[2]+(0.9-c[2])*t, 1]; } /* beach */
-          if (h>34) c=[0.74,0.78,0.62,1];
+            c=[c[0]+(1.24-c[0])*t, c[1]+(1.12-c[1])*t, c[2]+(0.92-c[2])*t, 1]; } /* beach */
+          if (h>34) c=[0.86,0.86,0.74,1];
           c=[c[0]*(1-slope*0.2), c[1]*(1-slope*0.18), c[2]*(1-slope*0.12), 1];
         }
         const nrm=vnorm([-hx/(2*e),1,-hy/(2*e)]);
@@ -1386,11 +1392,10 @@ const GL3D = (() => {
         disc("dirt", pond[0], 0.55, pond[1], pond[2]*1.16, [0.72,0.62,0.48,1], 26);
         disc("water", pond[0], 1.15, pond[1], pond[2], [0.92,1,1,0.92], 28);
         ringFlat("soft", pond[0], 1.45, pond[1], pond[2]*0.9, pond[2]*1.0, [1,1,1,0.4], 30);
-        for (let i=0;i<34;i++){
-          const a=rnd()*6.29, rx=pond[0]+Math.cos(a)*pond[2]*0.98, ry=pond[1]+Math.sin(a)*pond[2]*0.66;
-          grassTuft(rx, terrainHeight(rx,ry,desert), ry, 1.25+rnd()*0.7, [0.72,0.92,0.6,1]);
-          if (i%3===0) cyl("wood", rx, terrainHeight(rx,ry,desert)+13, ry, 1.5, 1.9, 9, 6,
-            [0.62,0.48,0.34,1], 10);
+        for (let i=0;i<10;i++){ /* a few rocks on the shore, nothing else */
+          const a=rnd()*6.29, rx=pond[0]+Math.cos(a)*pond[2]*1.05, ry=pond[1]+Math.sin(a)*pond[2]*0.72;
+          sphere("rock", rx, terrainHeight(rx,ry,desert)+2, ry, 6+rnd()*6, 3.6, 5, 7, 4,
+            [0.84,0.76,0.64,1], 0.5, 32);
         }
       }
     }
@@ -1403,15 +1408,15 @@ const GL3D = (() => {
       }
     }
     /* distant layered mesas / hills ringing the battlefield */
-    const mtnCol = desert ? [0.88,0.72,0.56,1] : [0.47,0.55,0.45,1];
+    const mtnCol = desert ? [0.86,0.74,0.6,1] : [0.58,0.62,0.54,1];
     for (let i=0;i<30;i++){
       const a=i/30*Math.PI*2 + hash(i,7)*0.14;
       const dist=2500+hash(i,3)*750;
       const x=1200+Math.cos(a)*dist, y=800+Math.sin(a)*dist*0.72;
       if (!desert && y<60) continue; /* sea horizon stays open */
-      const h=300+hash(i,11)*(desert?520:340), r=430+hash(i,5)*420;
+      const h=desert?300+hash(i,11)*520:170+hash(i,11)*200, r=430+hash(i,5)*420;
       mesa(x, y, r, h, shadeCol(mtnCol, 0.9+hash(i,13)*0.25),
-        desert ? "rock" : "grass", desert ? "sand" : "grass");
+        desert ? "rock" : "rock", desert ? "sand" : "dirt");
     }
     /* obstacles */
     OBSTACLES.forEach((o, oi) => {
@@ -1420,63 +1425,8 @@ const GL3D = (() => {
     });
     /* trees / palms */
     TREES.forEach((t, ti) => { if (!G.destroyedTrees.has(ti)) buildTree(t, desert); });
-    /* ground decor: grass tufts + fences */
-    const decor = GROUND_DECOR;
-    if (decor) {
-      const tuftN = Math.min(decor.tufts.length, SQ >= 2 ? 260 : SQ === 1 ? 170 : 80);
-      for (let i=0;i<tuftN;i++){
-        const t=decor.tufts[i];
-        if (pointBlocked(t.x,t.y,6)) continue;
-        const h=terrainHeight(t.x,t.y,desert);
-        const col=desert?[0.98,0.9,0.68,1]:[0.76,0.9,0.62,1];
-        grassTuft(t.x, h, t.y, 0.85+t.k*0.85, shadeCol(col, 0.85+hash(t.x,t.y)*0.35));
-      }
-      for (const f of decor.fences || []) {
-        const len=Math.hypot(f[2]-f[0],f[3]-f[1]), steps=Math.max(2,Math.round(len/54));
-        for (let i=0;i<=steps;i++){
-          const x=f[0]+(f[2]-f[0])*i/steps, y=f[1]+(f[3]-f[1])*i/steps;
-          box("wood",x,terrainHeight(x,y,desert)+9,y,4.4,18,4.4,[0.9,0.85,0.8,1],26);
-          box("wood",x,terrainHeight(x,y,desert)+18.6,y,5.4,1.8,5.4,[0.84,0.79,0.72,1],20);
-        }
-        const ang=Math.atan2(f[3]-f[1],f[2]-f[0]);
-        tfPush([(f[0]+f[2])/2,terrainHeight((f[0]+f[2])/2,(f[1]+f[3])/2,desert)+13,(f[1]+f[3])/2],
-          [Math.cos(ang),0,Math.sin(ang)],[0,1,0],[-Math.sin(ang),0,Math.cos(ang)]);
-        box("wood",0,0,0,len,3,2.4,[0.9,0.85,0.8,1],40);
-        box("wood",0,-7,0,len,3,2.4,[0.85,0.8,0.75,1],40);
-        tfPop();
-      }
-    }
-    /* dense scattered grass / dry tufts across the playable field
-       (merged cards, kept off roads and out of solid obstacles) */
-    {
-      const want = desert ? (SQ>=2?1150:SQ===1?750:340) : (SQ>=2?2600:SQ===1?1700:750);
-      let placed = 0, guard = want * 4;
-      const colA = desert ? [1.04,0.95,0.66,1] : [0.74,0.88,0.6,1];
-      while (placed < want && guard-- > 0) {
-        const x = 30 + rnd() * (WORLD.w - 60);
-        const y = (desert ? 40 : 356) + rnd() * (WORLD.h - (desert ? 80 : 400));
-        if (pointBlocked(x, y, 9)) continue;
-        if (roadDist(x, y) < 7) continue;
-        if (desert && vnoise2(x, y, 300) < 0.42 && rnd() < 0.72) continue; /* clumped dry grass */
-        if (!desert && vnoise2(x+500, y, 260) < 0.3 && rnd() < 0.5) continue;
-        grassTuft(x, terrainHeight(x,y,desert), y, desert?0.62+rnd()*0.68:0.75+rnd()*0.9,
-          shadeCol(colA, 0.78+rnd()*0.45));
-        placed++;
-      }
-      /* scattered bushes for mid-ground life (non-blocking, off lanes) */
-      const bushWant = SQ>=2 ? 130 : SQ===1 ? 85 : 40;
-      placed = 0; guard = bushWant * 6;
-      while (placed < bushWant && guard-- > 0) {
-        const x = 50 + rnd() * (WORLD.w - 100);
-        const y = (desert ? 60 : 370) + rnd() * (WORLD.h - (desert ? 120 : 430));
-        if (pointBlocked(x, y, 26)) continue;
-        if (roadDist(x, y) < 30) continue;
-        bushAt(x, terrainHeight(x,y,desert), y, 0.8+rnd()*0.85, desert);
-        placed++;
-      }
-    }
-    /* small detail props all over the map (merged, quality-gated,
-       non-blocking — placement already keeps lanes/routes clear) */
+    /* ground detail only: stones, rubble, craters, ruts (merged,
+       quality-gated, non-blocking, lanes/routes kept clear) */
     for (const prop of propsForQuality(CURMAP, SQ)) buildProp(prop, desert);
     /* upload */
     for (const m of staticMeshes) gl.deleteBuffer(m.buf);
@@ -1651,6 +1601,12 @@ const GL3D = (() => {
     const H=OBSTACLE_HEIGHT[o.kind]||40;
     const vary=0.9+hash(oi*3.1,oi*7.7)*0.18;
     const C=(f)=>[f*vary,f*vary,f*vary,1];
+    if (SOLID_KINDS.has(o.kind)) {
+      /* contact AO: soft dark apron grounds the object on the terrain */
+      const aw=o.w*0.64+7, ah=o.h*0.64+7, ay=base+2.1;
+      quad("soft",[cx-aw,ay,cy-ah],[cx+aw,ay,cy-ah],[cx+aw,ay,cy+ah],[cx-aw,ay,cy+ah],
+        [0,0,0,0.3],[0,0,1,1]);
+    }
     switch (o.kind) {
       case "house": case "sandstone": {
         const mat=o.kind==="house"?(oi%2?"brick":"stone"):"sandstone";
@@ -1718,9 +1674,6 @@ const GL3D = (() => {
         /* AC unit + drainpipe on a side wall */
         box("metal",cx-o.w/2-2.6,base+34,cy+o.h*0.18,5,10,12,[0.84,0.85,0.83,1],22);
         cyl("dark",cx+o.w/2+1.6,base+hh/2,cy-o.h/2+5,1.3,1.3,hh,6,[0.44,0.44,0.44,1],12,false);
-        /* foundation planting */
-        bushAt(cx-o.w/2-6, base+1, cy+o.h/2+4, 0.85, desert);
-        if (oi%2===1) bushAt(cx+o.w/2+6, base+1, cy+o.h/2+3, 0.7, desert);
         break;
       }
       case "warehouse": {
@@ -1746,12 +1699,10 @@ const GL3D = (() => {
         box("dark",cx,base+24,cy-o.h/2+2,o.w*0.52,6,3,[0.1,0.1,0.1,1],20);
         box("concrete",cx,base+24,cy+o.h/2+0.6,o.w*0.58,2.4,2.4,C(0.98),26);
         box("concrete",cx,base+19.4,cy+o.h/2+0.6,o.w*0.58,2.4,2.4,C(0.98),26);
-        /* camo netting: leaf cards draped over the roof */
-        disc(desert?"sand":"grass",cx,base+40.6,cy,Math.min(o.w,o.h)*0.52,C(0.92),16);
-        leafCluster(desert?"scrub":"foliage",cx-o.w*0.2,base+43,cy,17,
-          desert?[0.95,0.9,0.72,1]:[0.84,0.96,0.76,1],7,0.5);
-        leafCluster(desert?"scrub":"foliage",cx+o.w*0.24,base+42,cy+4,13,
-          desert?[0.95,0.9,0.72,1]:[0.84,0.96,0.76,1],6,0.5);
+        /* sand/dirt dusting on the concrete roof + spare track links */
+        disc(desert?"sand":"dirt",cx,base+40.6,cy,Math.min(o.w,o.h)*0.52,C(0.92),16);
+        for (let i=0;i<3;i++)
+          box("track",cx-o.w*0.3+i*9,base+42,cy+o.h*0.28,7.6,2.6,5.4,[0.6,0.58,0.54,1],16);
         cyl("dark",cx+o.w*0.36,base+52,cy-o.h*0.3,0.6,0.3,26,5,[0.3,0.3,0.3,1],8,false);
         break;
       }
@@ -1790,12 +1741,17 @@ const GL3D = (() => {
           box(mat,x,base+17,y,horiz?17:o.w+7,36,horiz?o.h+7:17,C(1.02),40);
           box("concrete",x,base+36.4,y,horiz?20:o.w+10,3.6,horiz?o.h+10:20,C(0.92),34);
         }
-        bushAt(cx+(horiz?-len*0.3:o.w/2+9),base+1,cy+(horiz?o.h/2+9:-len*0.3),0.9,desert);
         break;
       }
       case "stonewall": {
-        box("stone",cx,base+10,cy,o.w,21,o.h,C(0.95),34);
-        box("stone",cx,base+22,cy,Math.max(6,o.w-4),4,Math.max(6,o.h-4),C(1.03),30);
+        box("stone",cx,base+11,cy,o.w,23,o.h,C(0.96),36);
+        box("concrete",cx,base+24.2,cy,Math.max(6,o.w-3),3.8,Math.max(6,o.h-3),C(0.94),32);
+        const horizW=o.w>=o.h, lenW=horizW?o.w:o.h, nCap=Math.max(2,Math.round(lenW/34));
+        for (let i=0;i<nCap;i++){
+          const t=(i+0.5)/nCap-0.5;
+          box("stone",cx+(horizW?t*o.w:0),base+27.6,cy+(horizW?0:t*o.h),
+            horizW?15:Math.max(7,o.w-5),3.2,horizW?Math.max(7,o.h-5):15,C(1.04),24);
+        }
         break;
       }
       case "barrier": {
@@ -1826,36 +1782,9 @@ const GL3D = (() => {
         }
         break;
       }
-      case "hedge": {
-        /* bocage hedgerow: earth bank + dark core + dense leaf cards */
-        const horiz=o.w>=o.h, len=horiz?o.w:o.h;
-        const thick=horiz?o.h:o.w;
-        tapered("dirt",cx,cy,base-1,base+9,o.w+7,o.h+7,o.w-2,o.h-2,0,0,
-          desert?[0.9,0.8,0.64,1]:[0.62,0.58,0.46,1],36);
-        box("foliage",cx,base+17,cy,Math.max(5,o.w-11),21,Math.max(5,o.h-11),
-          [0.26,0.36,0.24,1],22);
-        const n=Math.max(3,Math.round(len/13));
-        for (let i=0;i<n;i++){
-          const t=(i+0.5)/n-0.5;
-          const along=t*len;
-          const x=cx+(horiz?along:(hash(oi,i)-0.5)*thick*0.4);
-          const y=cy+(horiz?(hash(oi,i)-0.5)*thick*0.4:along);
-          const hgt=base+24+hash(i,oi*3)*11;
-          const col=[0.74+hash(i,oi)*0.24,0.88,0.68,1];
-          leafCluster("foliage",x,hgt,y,16.5,col,7,0.78);
-          /* face cards so the wall reads dense from the side */
-          leafCard("foliage",x,base+16,y,29,27,
-            (horiz?0:Math.PI/2)+(hash(oi*7,i)-0.5)*0.5,0.06,shadeCol(col,0.9),0.4);
-          leafCard("foliage",x,base+19,y,26,24,
-            (horiz?0:Math.PI/2)+0.9+(hash(oi*11,i)-0.5)*0.6,0.1,shadeCol(col,0.82),0.4);
-        }
-        /* occasional tree rising out of the hedgerow */
-        if (len>130 && hash(oi,21)>0.35) {
-          const tx=cx+(horiz?(hash(oi,5)-0.5)*len*0.6:0);
-          const ty=cy+(horiz?0:(hash(oi,5)-0.5)*len*0.6);
-          cyl("bark",tx,base+34,ty,3.6,2.4,52,8,[0.84,0.78,0.7,1],22,false);
-          leafCluster("foliage",tx,base+72,ty,30,[0.86,0.98,0.78,1],11,0.9);
-        }
+      case "hedge": { /* legacy kind: rendered as a stone wall */
+        box("stone",cx,base+11,cy,o.w,23,o.h,C(0.96),36);
+        box("concrete",cx,base+24,cy,Math.max(6,o.w-3),3.6,Math.max(6,o.h-3),C(0.92),32);
         break;
       }
       case "sandbag": {
@@ -1894,11 +1823,10 @@ const GL3D = (() => {
         box("wood",0,16,0,54,4,5,[0.4,0.34,0.27,1],28);
         box("wood",6,9,10,40,3.4,4.4,[0.36,0.3,0.24,1],26);
         tfPop();
-        bushAt(cx+o.w*0.42,base+1,cy-o.h*0.36,0.95,desert);
         break;
       }
       case "haystack": {
-        cyl("hay",cx,base+13,cy,o.w*0.47,o.w*0.41,26,13,[0.9,0.82,0.64,1],36);
+        cyl("hay",cx,base+13,cy,o.w*0.47,o.w*0.41,26,13,[0.82,0.76,0.62,1],36);
         cyl("hay",cx,base+36,cy,o.w*0.41,3,22,13,[0.94,0.86,0.68,1],36);
         for (const hy of [8,20,31])
           cyl("wood",cx,base+hy,cy,o.w*0.475-(hy>24?o.w*0.05:0),o.w*0.475-(hy>24?o.w*0.05:0),
@@ -1937,12 +1865,11 @@ const GL3D = (() => {
         const hh=o.ledge?46:big?118:78;
         rockForm(cx,base,cy,o.w*0.54,hh*0.66,o.h*0.54,C(0.92));
         if (big) { /* mesa cap with strata ledges */
-          mesa(cx,cy,Math.min(o.w,o.h)*0.42,hh*1.12,C(0.98),"rock",desert?"sand":"grass");
+          mesa(cx,cy,Math.min(o.w,o.h)*0.42,hh*1.12,C(0.98),"rock",desert?"sand":"dirt");
         }
         for (let i=0;i<3;i++) /* strata ledge slabs */
           box("rock",cx+(hash(oi,i)-0.5)*o.w*0.5,base+hh*(0.3+i*0.18),cy+o.h*0.4,
             o.w*0.34,4.4,13,C(1.04),44);
-        bushAt(cx+o.w*0.52,base+1,cy+o.h*0.3,0.85,desert);
         break;
       }
       case "fueltank": {
@@ -1997,11 +1924,8 @@ const GL3D = (() => {
         for (let i=0;i<n;i++){
           const x=o.x+hash(oi,i)*o.w, y=o.y+hash(i,oi)*o.h;
           const h=terrainHeight(x,y,desert);
-          if (desert || o.kind!=="hill") {
-            sphere("rock",x,h+2,y,6+hash(i,3)*8,4.2,5.4,8,5,[0.9,0.84,0.76,1],0.5,36);
-            if (i%3===0) bushAt(x+12,h,y+8,0.75,desert);
-          } else if (i%2===0) bushAt(x,h,y,0.95,desert);
-          else grassTuft(x,h,y,1.5,[0.84,0.98,0.68,1]);
+          sphere("rock",x,h+2,y,6+hash(i,3)*8,4.2,5.4,8,5,
+            desert?[0.9,0.84,0.76,1]:[0.78,0.76,0.7,1],0.5,36);
         }
         break;
       }
@@ -2067,7 +1991,7 @@ const GL3D = (() => {
             y+dirz*len*tt];
           const A=pt(t0), Bp=pt(t1);
           const w0=9.5*(1-t0*0.55), w1=9.5*(1-t1*0.55);
-          const col=shadeCol([0.74,0.86,0.62,1],0.84+hash(i,k)*0.3);
+          const col=shadeCol([0.82,0.88,0.74,1],0.84+hash(i,k)*0.3);
           quad("frond",
             [A[0]-perpx*w0,A[1],A[2]-perpz*w0],[Bp[0]-perpx*w1,Bp[1],Bp[2]-perpz*w1],
             [Bp[0]+perpx*w1,Bp[1],Bp[2]+perpz*w1],[A[0]+perpx*w0,A[1],A[2]+perpz*w0],
@@ -2082,14 +2006,14 @@ const GL3D = (() => {
         cyl("wood",dx,topY-4,dy,0.8,0.8,7,5,[0.7,0.6,0.44,1],8,false);
         sphere("plain",dx,topY-11,dy,3.3,5.4,3.3,8,5,[0.74,0.48,0.26,1],0.24,16);
       }
-      disc("soft",t.x,base+1.2,t.y,17,[0,0,0,0.3],14);
+      disc("soft",t.x,base+1.2,t.y,19,[0,0,0,0.38],14);
     } else {
       /* broadleaf tree: tapered bark trunk, branches, leaf-card canopy */
       const trunkH=36+t.r*0.85;
       cyl("bark",t.x,base+trunkH/2,t.y,5.4,3.1,trunkH,10,[0.9,0.85,0.79,1],24,false);
       cyl("bark",t.x,base+2.6,t.y,7.6,5.2,5.4,10,[0.84,0.79,0.73,1],20,false);
       const cr=t.r*1.6;
-      const colBase=[0.78,0.9,0.7,1];
+      const colBase=[0.88,0.92,0.82,1];
       const branchEnds=[];
       const nb=5;
       for (let i=0;i<nb;i++){
@@ -2111,7 +2035,7 @@ const GL3D = (() => {
       leafCluster("foliage",t.x,base+trunkH+cr*0.62,t.y,cr*0.82,colBase,17,0.9);
       leafCluster("foliage",t.x,base+trunkH+cr*1.08,t.y,cr*0.5,
         shadeCol(colBase,1.12),11,0.85);
-      disc("soft",t.x,base+1.1,t.y,cr*0.95,[0,0,0,0.32],16);
+      disc("soft",t.x,base+1.1,t.y,cr*1.05,[0,0,0,0.4],16);
     }
   }
 
@@ -2124,64 +2048,131 @@ const GL3D = (() => {
     const darkHex = opts.dead ? "#33332e" : (opts.darkColor || def.dark);
     const camoMat = desert && !opts.bodyColor ? "camoDesert" : "camo";
     const body = (desert && !opts.bodyColor && !opts.dead)
-      ? tint("#7d7a52", 1.3) : tint(bodyHex, 1.16);
-    const dark = tint(darkHex, 1.58);
+      ? tint("#8a7f5c", 1.06) : tint(bodyHex, 1.04);
+    const dark = tint(darkHex, 1.38);
     const teamCol = parseColor(opts.color || TEAM_COLORS[team] || "#888");
     const L = def.hullL*scale, W = def.hullW*scale;
     const detail = opts.detail !== false;
     const baseY = elevationAt(x, y);
     /* contact shadow blob (grounds the tank even without shadow map) */
-    disc("soft", x, baseY+0.7, y, L*0.62, [0,0,0,0.34], 18);
+    disc("soft", x, baseY+0.7, y, L*0.66, [0,0,0,0.4], 18);
+    disc("soft", x, baseY+0.9, y, L*0.46, [0,0,0,0.34], 16);
     const ent = opts.ent || null;
-    const pitch = ent ? (ent.pitch || 0) : 0, roll = ent ? (ent.roll || 0) : 0;
+    let pitch = ent ? (ent.pitch || 0) : 0, roll = ent ? (ent.roll || 0) : 0;
+    let tossLift = 0;
+    if (ent && ent.tossAt) {
+      const tp = (performance.now() - ent.tossAt) / 1150;
+      if (tp >= 0 && tp < 1) {
+        tossLift = Math.sin(tp * Math.PI) * 30 * scale;
+        roll += Math.sin(tp * Math.PI) * 0.85 * (ent.tossDir || 1);
+        pitch += Math.sin(tp * Math.PI * 0.9) * 0.4;
+      }
+    }
     const t0 = tfAt(x, y, hullA, pitch, roll);
+    t0.o[1] += tossLift;
     tfPush(t0.o, t0.x, t0.y, t0.z);
     /* tracks + wheels: tread scroll + wheel spin matched to each
        track's ground travel (left/right differ in turns) */
     const wh = WHEELS[def.id] || { n:6, r:3.6 };
     for (const sd of [-1,1]) {
       const tread = ent ? (sd < 0 ? (ent.treadL || 0) : (ent.treadR || 0)) : 0;
-      trackBox(0,7.5*scale,sd*(W/2-1),L*1.02,15*scale,11*scale,[0.85,0.82,0.78,1],tread);
-      box("dark",0,15.6*scale,sd*(W/2-1),L*0.98,2.2*scale,12.4*scale,dark,30); /* fender */
-      if (detail) { /* tread cleats marching along the outer track face */
-        const spacing = L / 7;
-        for (let i = 0; i < 7; i++) {
-          const cx = -L / 2 + (((i * spacing - tread) % L) + L) % L;
-          box("dark", cx, 7.5 * scale, sd * (W / 2 + 4.9 * scale),
-            3.4 * scale, 12.5 * scale, 1.5 * scale, [0.34, 0.33, 0.31, 1], 14);
+      const zc = sd * (W / 2 - 1), tw = 11 * scale;
+      /* dark inner band behind the links + hull-side AO shadow */
+      trackBox(0, 7.6*scale, zc, L*0.99, 13.6*scale, tw*0.82, [0.42,0.4,0.37,1], tread);
+      box("dark", 0, 12*scale, sd*(W/2-6.4*scale), L*0.94, 13*scale, 1.4, [0.16,0.16,0.15,1], 20);
+      box("dark",0,15.6*scale,zc,L*0.98,2.2*scale,12.4*scale,dark,30); /* fender */
+      if (detail) {
+        /* Individual chain links running the full track loop: bottom
+           run, wrap around idler/sprocket, sagging top run. Links
+           march at exactly this track's ground speed (tread travel),
+           so the chain never slides against the ground. Each link =
+           pad + grouser bar + centre guide tooth + end pin. */
+        const ex = L/2 - 6.2*scale, cyT = 8*scale, rT = 5.9*scale;
+        const sag = 1.7*scale, pitchL = 5.3*scale;
+        const straight = ex * 2, arc = Math.PI * rT;
+        const perim = straight * 2 + arc * 2;
+        const nLinks = Math.max(14, Math.round(perim / pitchL));
+        const linkAt = (sv) => {
+          let u = ((sv % perim) + perim) % perim;
+          if (u < straight) return [-ex + u, cyT - rT, 0];                    /* bottom, fwd */
+          u -= straight;
+          if (u < arc) { const a = -Math.PI/2 + u / rT;                        /* front wrap */
+            return [ex + Math.cos(a)*rT, cyT + Math.sin(a)*rT, a + Math.PI/2]; }
+          u -= arc;
+          if (u < straight) { const t = u / straight;                          /* top, sagging */
+            return [ex - u, cyT + rT - Math.sin(t*Math.PI)*sag,
+              Math.PI + Math.atan2(-Math.cos(t*Math.PI)*sag*Math.PI/straight, 1)]; }
+          u -= straight;
+          const a = Math.PI/2 + u / rT;                                        /* rear wrap */
+          return [-ex + Math.cos(a)*rT, cyT + Math.sin(a)*rT, a + Math.PI/2];
+        };
+        for (let li = 0; li < nLinks; li++) {
+          const [lx, ly, la] = linkAt(li * pitchL - tread);
+          tfLocal([lx, ly, zc], ...rotZ(la));
+          box("track", 0, 0, 0, pitchL*0.88, 2.3*scale, tw, [0.92,0.9,0.86,1], 15);
+          box("dark", 0, 1.65*scale, 0, pitchL*0.42, 1.25*scale, tw*0.94,
+            [0.3,0.29,0.27,1], 12);                                            /* grouser */
+          box("dark", 0, -2.1*scale, 0, 2.3*scale, 2.3*scale, 2.7*scale,
+            [0.34,0.33,0.31,1], 10);                                           /* guide tooth */
+          tfLocal([pitchL*0.44, 0, 0], ...rotX(Math.PI/2));
+          cyl("metal", 0, 0, 0, 0.85*scale, 0.85*scale, tw*0.98, 6,
+            [0.62,0.6,0.56,1], 10);                                            /* pin */
+          tfPop();
+          tfPop();
         }
+      } else {
+        trackBox(0,7.5*scale,zc,L*1.02,15*scale,tw,[0.8,0.78,0.74,1],tread);
       }
       if (detail) for (let i=0;i<wh.n;i++){
         const wx=-L/2+8*scale+i*(L-16*scale)/Math.max(1,wh.n-1);
         tfLocal([wx,6.4*scale,sd*(W/2+4.6*scale)],...rotX(Math.PI/2));
-        cyl("dark",0,0,0,wh.r*scale,wh.r*scale,2.2*scale,13,tint(darkHex,1.9),16);
+        cyl("dark",0,0,0,wh.r*scale,wh.r*scale,2.2*scale,13,tint(darkHex,1.55),16);
         cyl(camoMat,0,0,0,wh.r*0.74*scale,wh.r*0.74*scale,2.45*scale,13,body,14);
         cyl("plain",0,0,0,wh.r*0.38*scale,wh.r*0.38*scale,2.9*scale,9,body,12);
-        /* spokes spin at exactly tread speed / wheel radius */
         const spin = -tread / Math.max(1, wh.r * scale);
         for (let sp2 = 0; sp2 < 3; sp2++) {
           tfLocal([0,0,0],...rotY(spin + sp2 * Math.PI * 2 / 3));
-          box("plain",wh.r*0.52*scale,0,0,wh.r*1.05*scale,2.9*scale,1.7*scale,tint(darkHex,2.3),10);
+          box("plain",wh.r*0.52*scale,0,0,wh.r*1.05*scale,2.9*scale,1.7*scale,tint(darkHex,1.9),10);
           tfPop();
+        }
+        /* hub bolts */
+        for (let hb = 0; hb < 5; hb++) {
+          const ba = spin + hb / 5 * Math.PI * 2;
+          cyl("metal", Math.cos(ba)*wh.r*0.3*scale, sd*1.55*scale, Math.sin(ba)*wh.r*0.3*scale,
+            0.62*scale, 0.62*scale, 0.9*scale, 5, [0.66,0.64,0.6,1], 8);
         }
         tfPop();
       }
-      if (detail) { /* return rollers + drive sprocket + idler */
+      if (detail) { /* return rollers + toothed sprocket + idler */
         for (let i=0;i<3;i++){
           const wx=-L*0.3+i*L*0.3;
-          tfLocal([wx,13.6*scale,sd*(W/2+4.4*scale)],...rotX(Math.PI/2));
-          cyl("dark",0,0,0,2.1*scale,2.1*scale,2*scale,9,tint(darkHex,1.8),12);
+          tfLocal([wx,13.2*scale,sd*(W/2+4.4*scale)],...rotX(Math.PI/2));
+          cyl("dark",0,0,0,2.1*scale,2.1*scale,2*scale,9,tint(darkHex,1.5),12);
+          cyl("plain",0,0,0,0.9*scale,0.9*scale,2.4*scale,7,body,10);
+          tfPop();
+          box("dark",wx,14.6*scale,sd*(W/2+2.2*scale),2.2*scale,3.4*scale,4.6*scale,
+            [0.3,0.3,0.29,1],10); /* roller bracket */
+        }
+        for (const [exx, isSprocket] of [[-L/2+6.2*scale, false], [L/2-6.2*scale, true]]) {
+          tfLocal([exx,8*scale,sd*(W/2+4.6*scale)],...rotX(Math.PI/2));
+          cyl("dark",0,0,0,4.7*scale,4.7*scale,2.3*scale,13,tint(darkHex,1.5),14);
+          cyl(camoMat,0,0,0,3.1*scale,3.1*scale,2.55*scale,11,body,12);
+          cyl("plain",0,0,0,1.7*scale,1.7*scale,3*scale,8,body,10);
+          const spin2 = -tread / (5.9 * scale);
+          if (isSprocket) for (let tooth = 0; tooth < 9; tooth++) {
+            const ta = spin2 + tooth / 9 * Math.PI * 2;
+            tfLocal([Math.cos(ta)*5.1*scale, 0, Math.sin(ta)*5.1*scale], ...rotY(-ta));
+            box("metal", 0, 0, 0, 2.1*scale, 2.2*scale, 1.9*scale, [0.5,0.48,0.45,1], 10);
+            tfPop();
+          } else for (let hb = 0; hb < 6; hb++) {
+            const ba = spin2 + hb / 6 * Math.PI * 2;
+            cyl("metal", Math.cos(ba)*2.3*scale, sd*1.5*scale, Math.sin(ba)*2.3*scale,
+              0.6*scale, 0.6*scale, 0.9*scale, 5, [0.66,0.64,0.6,1], 8);
+          }
           tfPop();
         }
-        for (const ex of [-L/2+3.4*scale, L/2-3.4*scale]) {
-          tfLocal([ex,8.6*scale,sd*(W/2+4.6*scale)],...rotX(Math.PI/2));
-          cyl("dark",0,0,0,4.6*scale,4.6*scale,2.3*scale,11,tint(darkHex,1.75),14);
-          cyl("plain",0,0,0,1.8*scale,1.8*scale,2.8*scale,8,body,10);
-          tfPop();
-        }
-        /* mud flaps */
-        box("dark",-L*0.53,9*scale,sd*(W/2-1),2.2*scale,13*scale,11.5*scale,
-          [0.3,0.3,0.29,1],16);
+        box("dark",-L*0.53,9*scale,zc,2.2*scale,13*scale,11.5*scale,
+          [0.3,0.3,0.29,1],16); /* mud flap */
       }
       /* side skirt hints on heavies */
       if (def.id==="tiger"||def.id==="is2"||opts.boss)
@@ -2248,7 +2239,7 @@ const GL3D = (() => {
     /* turret (own rotation, recoil offset) */
     const recoil = opts.recoilAt ? Math.max(0, 1-(performance.now()-opts.recoilAt)/260) : 0;
     const tt = tfAt(x, y, turretA, pitch, roll);
-    tfPush([tt.o[0], tt.o[1]+20*scale, tt.o[2]], tt.x, tt.y, tt.z);
+    tfPush([tt.o[0], tt.o[1]+20*scale+tossLift, tt.o[2]], tt.x, tt.y, tt.z);
     const R = def.turretR*scale;
     const turretH = 13*scale;
     if (def.id==="tiger"||def.id==="panzer4"||def.id==="cromwell") {
@@ -2428,6 +2419,8 @@ const GL3D = (() => {
         const x=m.x+rx*sd*16, y=m.y+ry*sd*16;
         tfPush([x,elevationAt(x,y)+0.8,y],[fx,0,fy],[0,1,0],[rx,0,ry]);
         quad("soft",[-13,0,-halfW],[13,0,-halfW],[13,0,halfW],[-13,0,halfW],[0.1,0.09,0.07,alpha]);
+        quad("soft",[-13,0.15,-halfW*0.42],[13,0.15,-halfW*0.42],[13,0.15,halfW*0.42],[-13,0.15,halfW*0.42],
+          [0.07,0.06,0.05,alpha*0.85]);
         tfPop();
       }
     }
@@ -2560,7 +2553,7 @@ const GL3D = (() => {
       buildTank(b.def,b.team,b.x,b.y,b.hull,b.turret,{
         scale:b.scale||(b.boss?2.25:1), boss:!!b.boss, color:b.color,
         recoilAt:b.recoilAt, shield:now<b.protectUntil, carrying:b.carrying,
-        detail:distP<1050, ent:b,
+        detail:distP<760, ent:b,
       });
       if (b.hp<b.maxHp*0.45 && qualityLevel()>0) {
         const by=elevationAt(b.x,b.y);
@@ -2838,12 +2831,12 @@ const GL3D = (() => {
     const desert=CURMAP.id==="desert";
     const weather=G.weather;
     /* linear-light environment: sun + sky/ground hemisphere + haze */
-    const env = weather==="sandstorm" ? { fog:[0.66,0.46,0.26], near:120, far:1150, sun:[0.95,0.74,0.5], sky:[0.5,0.4,0.28], gnd:[0.4,0.3,0.19], cloud:0.2, exp:1.0, heat:0 }
-      : weather==="fog" ? { fog:[0.58,0.62,0.58], near:200, far:1450, sun:[0.7,0.74,0.72], sky:[0.42,0.48,0.5], gnd:[0.3,0.34,0.28], cloud:0.85, exp:0.98, heat:0 }
-      : weather==="rain" ? { fog:[0.36,0.42,0.44], near:420, far:2200, sun:[0.62,0.68,0.76], sky:[0.3,0.38,0.46], gnd:[0.2,0.26,0.2], cloud:1, exp:0.96, heat:0 }
-      : weather==="dust" ? { fog:[0.7,0.53,0.34], near:320, far:1900, sun:[1.25,1.02,0.76], sky:[0.42,0.42,0.44], gnd:[0.4,0.31,0.2], cloud:0.4, exp:1.04, heat:0.5 }
-      : desert ? { fog:[0.64,0.46,0.28], near:920, far:3400, sun:[1.42,1.18,0.9], sky:[0.1,0.24,0.52], gnd:[0.42,0.32,0.2], cloud:0.55, exp:1.0, heat:1 }
-      : { fog:[0.56,0.56,0.44], near:840, far:3300, sun:[1.32,1.14,0.9], sky:[0.1,0.23,0.5], gnd:[0.26,0.32,0.19], cloud:0.72, exp:0.99, heat:0 };
+    const env = weather==="sandstorm" ? { fog:[0.62,0.5,0.36], near:120, far:1150, sun:[0.98,0.84,0.64], sky:[0.48,0.44,0.38], gnd:[0.42,0.34,0.24], cloud:0.2, exp:1.0, heat:0 }
+      : weather==="fog" ? { fog:[0.56,0.62,0.68], near:200, far:1450, sun:[0.72,0.78,0.84], sky:[0.4,0.48,0.56], gnd:[0.32,0.3,0.26], cloud:0.85, exp:0.98, heat:0 }
+      : weather==="rain" ? { fog:[0.4,0.48,0.54], near:420, far:2200, sun:[0.62,0.7,0.8], sky:[0.3,0.4,0.5], gnd:[0.24,0.24,0.2], cloud:1, exp:0.96, heat:0 }
+      : weather==="dust" ? { fog:[0.66,0.56,0.42], near:320, far:1900, sun:[1.3,1.14,0.9], sky:[0.34,0.42,0.52], gnd:[0.42,0.34,0.24], cloud:0.4, exp:1.03, heat:0.5 }
+      : desert ? { fog:[0.62,0.52,0.4], near:920, far:3400, sun:[1.5,1.34,1.08], sky:[0.18,0.34,0.56], gnd:[0.46,0.36,0.24], cloud:0.5, exp:1.0, heat:1 }
+      : { fog:[0.5,0.58,0.66], near:840, far:3300, sun:[1.44,1.32,1.12], sky:[0.16,0.32,0.54], gnd:[0.36,0.3,0.22], cloud:0.68, exp:0.99, heat:0 };
     /* shadow pass (every frame High, alternate frames Auto-medium) */
     let lightMVP=m4ident();
     const doShadow=shadowFBO&&shadowSize>0&&(QL===2||frameNo%2===0);
@@ -2852,7 +2845,7 @@ const GL3D = (() => {
       const centre=[p.x,0,p.y];
       const eye=[centre[0]+SUN_DIR[0]*1500,SUN_DIR[1]*1500,centre[2]+SUN_DIR[2]*1500];
       const lv=m4look(eye,centre,[0,1,0]);
-      const lp=m4ortho(-700,700,-700,700,200,3200);
+      const lp=m4ortho(-540,540,-540,540,200,3200);
       lightMVP=m4mul(lp,lv);
       if (doShadow) {
         gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFBO);
@@ -3246,14 +3239,14 @@ function drawBattle2D(now) {
       }
     } else {
     /* far blue-green hills, then the near bocage tree line */
-    g.fillStyle = G.weather === "fog" ? "rgba(158,166,156,0.75)" : "rgba(116,134,112,0.72)";
+    g.fillStyle = G.weather === "fog" ? "rgba(158,166,170,0.75)" : "rgba(124,138,132,0.72)";
     g.beginPath(); g.moveTo(0, horizonY + 2);
     for (let x = 0; x <= W; x += 54) {
       const hgt = 22 + 20 * (0.5 + 0.5 * Math.sin((x + par * 0.45) * 0.005 + 2.1));
       g.lineTo(x, horizonY - hgt);
     }
     g.lineTo(W, horizonY + 2); g.closePath(); g.fill();
-    g.fillStyle = G.weather === "fog" ? "rgba(150,158,148,0.85)" : "rgba(76,92,58,0.9)";
+    g.fillStyle = G.weather === "fog" ? "rgba(150,158,160,0.85)" : "rgba(92,102,78,0.9)";
     g.beginPath();
     g.moveTo(0, horizonY + 2);
     for (let x = 0; x <= W; x += 34) {
@@ -3262,7 +3255,7 @@ function drawBattle2D(now) {
     }
     g.lineTo(W, horizonY + 2); g.closePath(); g.fill();
     if (QL > 0) { /* tree crowns along the bocage line */
-      g.fillStyle = G.weather === "fog" ? "rgba(140,150,140,0.8)" : "rgba(62,80,46,0.9)";
+      g.fillStyle = G.weather === "fog" ? "rgba(140,150,152,0.8)" : "rgba(84,96,68,0.9)";
       for (let x = 8; x <= W; x += 58) {
         const hgt = 12 + 8 * (0.5 + 0.5 * Math.sin((x + par) * 0.013 + 1));
         g.beginPath(); g.arc(x, horizonY - hgt, 9 + (x % 3) * 2.4, 0, Math.PI * 2); g.fill();
@@ -3285,7 +3278,7 @@ function drawBattle2D(now) {
     g.fillRect(0, horizonY - 56, W, 102);
   }
   g.fillStyle = DESERT ? (G.weather === "sandstorm" ? "#b28a58" : "#d9b47e")
-    : G.weather === "rain" ? "#55603a" : G.weather === "dust" ? "#7a7444" : "#66713f";
+    : G.weather === "rain" ? "#62664c" : G.weather === "dust" ? "#7a7444" : "#767a54";
   g.fillRect(0, Math.max(0, horizonY), W, H);
 
   const groundItems = [], items = [];
@@ -3366,7 +3359,7 @@ function drawBattle2D(now) {
       }
     }
   });
-  const fieldColors = ["#66713c","#5d6c38","#71804a","#7d7f47","#5a6836","#8a8a52","#647440","#757a44"];
+  const fieldColors = ["#7c7e56","#71754e","#86845e","#8a8660","#686c4a","#94906a","#767a54","#82805c"];
   for (let gy = 338; gy < WORLD.h; gy += 190) {
     for (let gx = 0; gx < WORLD.w; gx += 260) {
       const ci = Math.abs((gx * 7 + gy * 13) >> 4) % fieldColors.length;
@@ -3392,12 +3385,9 @@ function drawBattle2D(now) {
           }
         }
         poly3([[gx,gy,0.3],[gx+260,gy,0.3],[gx+260,gy+7,0.3],[gx,gy+7,0.3]], "rgba(44,54,30,0.5)");
-        if (QL > 0 && (ci + ((gy / 190) | 0)) % 2 === 0) { /* bocage hedgerow along the field edge */
+        if (QL > 0 && (ci + ((gy / 190) | 0)) % 2 === 0) { /* stone wall along the field edge */
           for (let hx = gx + 12; hx < gx + 252; hx += 30) {
-            const hr = 5.5 + hash2(hx, gy) * 4;
-            const jy = (hash2(gy, hx) - 0.5) * 7;
-            circle3(hx, gy + 3 + jy, 6, hr, hash2(gy, hx) > 0.5 ? "rgba(60,85,42,0.85)" : "rgba(51,74,36,0.85)");
-            if (QL === 2) circle3(hx - 2.5, gy + 1 + jy, 9.5, hr * 0.55, "rgba(88,116,56,0.85)");
+            box(hx - 13, gy - 3, 26, 7, 9, "#a8a49a", "#8c887e", "#6e6a60", { course: 3 });
           }
         }
       });
@@ -3483,21 +3473,7 @@ function drawBattle2D(now) {
         DESERT ? "rgba(248,230,186,0.16)" : "rgba(172,172,110,0.13)", pt.a + 0.5);
     });
   }
-  if (QL === 2) for (const tf of GROUND_DECOR.tufts) {
-    if (dist2(tf.x, tf.y, p.x, p.y) > 780) continue;
-    pushGround(tf.x, tf.y, () => {
-      const c = DESERT
-        ? (tf.k < 0.3 ? "#b8a05e" : tf.k < 0.55 ? "#8a7a44" : "#6e6a3e")
-        : (tf.k < 0.12 ? "#e8e2c8" : tf.k < 0.2 ? "#d8b84a" : "#546e36");
-      const swayT = Math.sin(now / 1100 + tf.x * 0.05 + tf.y * 0.03) * 1.6;
-      line3([tf.x, tf.y, 0], [tf.x - 3.5 + swayT, tf.y, 9], c, 1.7);
-      line3([tf.x, tf.y, 0], [tf.x + 3.5 + swayT, tf.y, 11], c, 1.7);
-      line3([tf.x, tf.y, 0], [tf.x + swayT, tf.y - 2, 13.5], c, 1.7);
-      line3([tf.x + 2, tf.y + 1, 0], [tf.x + 6 + swayT, tf.y + 1, 8], c, 1.5);
-      line3([tf.x - 2, tf.y + 1, 0], [tf.x - 6 + swayT, tf.y + 1, 7.5], c, 1.5);
-    });
-  }
-  for (const fc of GROUND_DECOR.fences) {
+    for (const fc of GROUND_DECOR.fences) {
     const mx = (fc[0] + fc[2]) / 2, my = (fc[1] + fc[3]) / 2;
     if (dist2(mx, my, p.x, p.y) > 1500) continue;
     pushGround(mx, my, () => {
@@ -5542,6 +5518,17 @@ function drawGlOverlay(now) {
     g.fillStyle = ally ? "#7fbf3f" : frac > 0.45 ? "#d64541" : "#ff7a3c";
     g.fillRect(c.x - bw / 2, c.y - 4, bw * frac, 4);
     if (b.carrying) { g.font = "15px system-ui"; g.fillText("💰", c.x, c.y - 30); }
+    if (G.lockTarget && G.lockTarget.id === b.id) {
+      const bw2 = 34, bh2 = 30, by2 = c.y + 26, bl = 11;
+      g.strokeStyle = "#ff5040"; g.lineWidth = 2.6; g.lineCap = "round";
+      g.beginPath();
+      for (const [sx2, sy2] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
+        g.moveTo(c.x + sx2*bw2, by2 + sy2*bh2 - sy2*bl);
+        g.lineTo(c.x + sx2*bw2, by2 + sy2*bh2);
+        g.lineTo(c.x + sx2*bw2 - sx2*bl, by2 + sy2*bh2);
+      }
+      g.stroke();
+    }
   }
   /* objective markers: zones / trucks / structures */
   g.font = "800 13px system-ui, sans-serif";
@@ -5565,7 +5552,7 @@ function drawGlOverlay(now) {
     const remain = clamp((ft.until - now) / 1400, 0, 1);
     const c = project(ft.x, ft.y, elevationAt(ft.x, ft.y) + 46);
     if (!c) continue;
-    g.font = "800 15px system-ui, sans-serif";
+    g.font = "800 " + (ft.size || 15) + "px system-ui, sans-serif";
     g.fillStyle = "rgba(0,0,0,0.65)";
     g.fillText(ft.text, c.x + 1, c.y - (1 - remain) * 26 + 1);
     g.fillStyle = ft.color || "#fff";

@@ -262,7 +262,7 @@ function drawMapPreview(canvas, map) {
   }
   for (const o of map.obstacles) {
     g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#e8dcc0"
-      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "hedge" || o.kind === "stonewall" ? "#9a9a92"
       : o.kind === "dune" ? "rgba(242,216,164,0.8)"
       : o.kind === "rock" ? "#96754e"
       : o.kind === "fueltank" ? "#c45a34"
@@ -274,7 +274,7 @@ function drawMapPreview(canvas, map) {
     g.fillStyle = "rgba(40,34,22,0.35)"; /* drop shadow */
     g.fillRect(o.x * sx + 1.2, o.y * sy + 1.4, Math.max(1.6, o.w * sx), Math.max(1.6, o.h * sy));
     g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#e8dcc0"
-      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "hedge" || o.kind === "stonewall" ? "#9a9a92"
       : o.kind === "dune" ? "rgba(242,216,164,0.8)"
       : o.kind === "rock" ? "#96754e"
       : o.kind === "fueltank" ? "#c45a34"

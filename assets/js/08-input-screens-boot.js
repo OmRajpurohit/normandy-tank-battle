@@ -327,7 +327,7 @@ function drawHomeBackdrop(now) {
   const horizon = h * 0.42;
   const sky = g.createLinearGradient(0, 0, 0, horizon);
   sky.addColorStop(0, "#4a83b4"); sky.addColorStop(0.42, "#84aec9");
-  sky.addColorStop(0.7, "#c3cfb4"); sky.addColorStop(0.9, "#ecd9ac"); sky.addColorStop(1, "#f4dfae");
+  sky.addColorStop(0.7, "#ccd6c4"); sky.addColorStop(0.9, "#ecd9ac"); sky.addColorStop(1, "#f4dfae");
   g.fillStyle = sky; g.fillRect(0, 0, w, horizon + 2);
   /* sun */
   const sunX = w * 0.82, sunY = horizon * 0.34;
@@ -365,7 +365,7 @@ function drawHomeBackdrop(now) {
     }
   }
   /* distant ridge + village + church spire */
-  g.fillStyle = "rgba(96,110,76,0.9)";
+  g.fillStyle = "rgba(108,114,92,0.9)";
   g.beginPath(); g.moveTo(0, horizon + 2);
   for (let x = 0; x <= w; x += 42) {
     g.lineTo(x, horizon - 12 - 13 * (0.5 + 0.5 * Math.sin(x * 0.008 + 1.7)));
@@ -389,7 +389,7 @@ function drawHomeBackdrop(now) {
   g.moveTo(vx + 150, horizon - 44); g.lineTo(vx + 162, horizon - 82); g.lineTo(vx + 174, horizon - 44);
   g.closePath(); g.fill();
   /* fields in perspective bands */
-  const bands = ["#7d8a4a", "#6d7a3f", "#87914f", "#5f7038", "#77843f", "#55663a"];
+  const bands = ["#8f8c5e", "#7e8056", "#9a9466", "#71754e", "#87835c", "#666c4c"];
   let y0 = horizon;
   for (let i = 0; i < bands.length; i++) {
     const bh = (h - horizon) * (0.07 + i * 0.045);
@@ -411,15 +411,9 @@ function drawHomeBackdrop(now) {
         70 + k * 22, Math.max(4, bh * 0.3), 0, 0, Math.PI * 2);
       g.fill();
     }
-    /* hedgerow line at each band edge */
-    g.fillStyle = "rgba(46,66,34,0.55)";
-    for (let x = -10; x < w + 10; x += 34) {
-      const r = 5 + i * 1.7 + 2.6 * Math.sin(x * 0.045 + i * 2.1) + 1.8 * Math.sin(x * 0.013 + i);
-      g.beginPath(); g.arc(x, y0 + 2, r, 0, Math.PI * 2); g.fill();
-    }
     y0 += bh;
   }
-  g.fillStyle = "#4c5c34"; g.fillRect(0, y0, w, h - y0 + 2);
+  g.fillStyle = "#5c6248"; g.fillRect(0, y0, w, h - y0 + 2);
   /* dirt road sweeping to the village */
   g.fillStyle = "rgba(196,172,124,0.9)";
   g.beginPath();
@@ -458,18 +452,6 @@ function drawHomeBackdrop(now) {
       g.fillStyle = "#fff3d0";
       g.beginPath(); g.arc(sx, sy, 3.2, 0, Math.PI * 2); g.fill();
     }
-  }
-  /* foreground grass tufts */
-  g.strokeStyle = "rgba(38,52,28,0.8)"; g.lineWidth = 2;
-  for (let i = 0; i < 60; i++) {
-    const gx = ((i * 173) % Math.max(1, Math.round(w))) + Math.sin(i * 7.3) * 8;
-    const gy = h - ((i * 37) % 46);
-    const sway = REDUCED_MOTION ? 0 : Math.sin(now / 900 + i) * 2;
-    g.beginPath();
-    g.moveTo(gx, gy); g.lineTo(gx - 4 + sway, gy - 13);
-    g.moveTo(gx + 4, gy); g.lineTo(gx + 5 + sway, gy - 16);
-    g.moveTo(gx + 8, gy); g.lineTo(gx + 12 + sway, gy - 11);
-    g.stroke();
   }
   /* soft vignette so menu text stays readable */
   const vg = g.createRadialGradient(w / 2, h * 0.42, Math.min(w, h) * 0.34, w / 2, h * 0.5, Math.max(w, h) * 0.82);
@@ -597,6 +579,14 @@ window.__tankTest = {
     botsPos: () => G.bots.map((b) => ({ name: b.name, team: b.team, x: Math.round(b.x), y: Math.round(b.y), hp: Math.round(b.hp), boss: !!b.boss })),
   },
   hurtPlayerForTest: (dmg, crit) => { if (G.player) { G.player.protectUntil = 0; hurtPlayer(dmg, G.enemy, !!crit); } },
+  mine: {
+    deploy: (x, y, team, ownerId) => deployMine(x, y, team || G.enemy, ownerId || null),
+    armAll: () => { G.mines.forEach((m) => { m.armAt = 0; }); return G.mines.length; },
+    allowed: (x, y) => mineSpotAllowed(x, y),
+    list: () => G.mines.map((m) => ({ x: Math.round(m.x), y: Math.round(m.y), team: m.team })),
+  },
+  juice: () => ({ killFeed: G.killFeed.map((f) => f.text), medal: G.medal,
+    streak: G.killStreak, bestStreak: G.bestStreak, pings: G.pings.length }),
   drive: {
     /* simulate the shared tracked-drive model on a dummy tank */
     simulate: (tankId) => {

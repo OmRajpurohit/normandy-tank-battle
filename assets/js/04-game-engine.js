@@ -24,6 +24,8 @@ const G = {
   wave: 0, waveQueue: 0, waveBreakUntil: 0, survivalKills: 0, bossLives: 3,
   convoyRoute: 0, ambushAt: 0, feed: [], feedId: 0,
   matchKills: 0, matchDestroyed: 0, rearCrits: 0, xpEarned: 0, deaths: 0,
+  killFeed: [], medal: null, pings: [], killStreak: 0, bestStreak: 0,
+  lastKillAt: 0, firstBloodDone: false,
   chaseAngle: 0, aimDist: 430, lockTarget: null, lockId: null, rangeOverrideUntil: 0, matchStartedAt: 0,
   hitMarkerUntil: 0, hitMarkerKill: false, markTimer: 0, hudTimer: 0, repairChannel: 0,
   cam: { x:0, y:0, z:160, angle:0, pitch:0.45, focal:600 },
@@ -40,6 +42,17 @@ let lastRumbleAt = 0, lastHitRumbleAt = 0;
 function say(text) {
   G.feed.unshift({ id: ++G.feedId, text, at: performance.now() });
   G.feed.length = Math.min(G.feed.length, 5);
+}
+function killFeedPush(text, mine) {
+  G.killFeed.unshift({ text, mine: !!mine, at: performance.now() });
+  G.killFeed.length = Math.min(G.killFeed.length, 5);
+}
+function showMedal(title, sub) {
+  G.medal = { title, sub: sub || "", until: performance.now() + 2600 };
+}
+function pingAt(x, y, color) {
+  G.pings.push({ x, y, color: color || "#ffd76a", at: performance.now() });
+  if (G.pings.length > 14) G.pings.splice(0, G.pings.length - 14);
 }
 function showBanner(text) { G.banner = { text, until: performance.now() + 5200 }; say(text); }
 
@@ -474,18 +487,36 @@ function unlock(id) {
   say("🏅 Achievement: " + (a ? a.name : id) + " (+40 XP)");
   gainXp(40);
 }
-function onPlayerKill() {
+function onPlayerKill(victimName, opts) {
+  opts = opts || {};
   sfx.killTick();
   G.matchKills++;
   profile.totalKills++;
   profile.daily.kills++;
+  const now = performance.now();
+  G.killStreak = now - G.lastKillAt < 9000 ? G.killStreak + 1 : 1;
+  G.lastKillAt = now;
+  G.bestStreak = Math.max(G.bestStreak, G.killStreak);
+  if (victimName) killFeedPush((opts.mine ? "💣 MINE KILL — " : "💥 ") +
+    "You knocked out " + victimName, opts.mine);
+  if (opts.x != null) pingAt(opts.x, opts.y, opts.mine ? "#ff5040" : "#ffd76a");
+  if (opts.mine) showMedal("Mine Kill", "One mine. One smashed tank. +30 XP");
+  else if (!G.firstBloodDone) showMedal("First Blood", "First knockout of the match");
+  else if (G.killStreak === 2) showMedal("Double Kill", "Two knockouts in quick succession");
+  else if (G.killStreak === 3) showMedal("Triple Kill", "Three in a row — keep rolling");
+  else if (G.killStreak === 4) showMedal("Rampage", "Four-kill streak");
+  else if (G.killStreak >= 5) showMedal("Unstoppable", G.killStreak + "-kill streak");
+  else if (opts.dist > 650) showMedal("Sharpshooter", "Knockout at " + Math.round(opts.dist / 10) + " m");
+  G.firstBloodDone = true;
+  if (G.player) floatText(G.player.x, G.player.y - 52,
+    "+" + (opts.mine ? 30 : 20) + " XP", "#ffd76a", 17);
   if (!profile.daily.done && profile.daily.kills >= DAILY_TARGET) {
     profile.daily.done = true;
     say("📅 Daily challenge complete! +" + DAILY_REWARD + " XP");
     gainXp(DAILY_REWARD);
   }
   saveProfile();
-  gainXp(20);
+  gainXp(opts.mine ? 30 : 20);
   unlock("first-blood");
   if (G.matchKills >= 5) unlock("ace");
 }
@@ -599,6 +630,8 @@ function initMatch() {
   G.weather = "clear"; G.weatherUntil = now + 65000;
   G.radarOutUntil = 0; G.eventAt = now + 45000; G.banner = null;
   G.endState = null; G.matchKills = 0; G.matchDestroyed = 0; G.rearCrits = 0; G.xpEarned = 0; G.deaths = 0;
+  G.killFeed = []; G.medal = null; G.pings = []; G.killStreak = 0; G.bestStreak = 0;
+  G.lastKillAt = 0; G.firstBloodDone = false;
   G.squadCmd = "attack"; G.lockId = null; G.lockTarget = null; G.aimDist = 430;
   G.matchStartedAt = now;
   const sp = spawnPoint(G.team, 1);
@@ -739,9 +772,10 @@ function explode(x, y, big, opts) {
   const q = qualityLevel();
   const now = performance.now();
   if (kind === "blast" || kind === "mine" || kind === "barrel") {
-    G.flashes.push({ x, y, z: 30, angle: Math.random() * 6.28, at: now, scale: big ? 2.6 : 1.5, kind: "blast" });
-    G.shockwaves.push({ x, y, at: now, big: !!big });
-    addScorch(x, y, big ? 52 : 30);
+    G.flashes.push({ x, y, z: 30, angle: Math.random() * 6.28, at: now,
+      scale: kind === "mine" ? 3.9 : big ? 2.6 : 1.5, kind: "blast" });
+    G.shockwaves.push({ x, y, at: now, big: !!big || kind === "mine" });
+    addScorch(x, y, kind === "mine" ? 74 : big ? 52 : 30);
     if (kind === "mine") sfx.mineBlast(x, y);
     else if (kind === "barrel") sfx.barrelChain(x, y);
     else sfx.explosion(x, y, big);
@@ -749,7 +783,8 @@ function explode(x, y, big, opts) {
     const p = G.player;
     if (p && !REDUCED_MOTION) {
       const d = dist2(p.x, p.y, x, y);
-      if (d < 760) p.shake = Math.min(13, p.shake + (big ? 7 : 3) * (1 - d / 760));
+      if (d < 900) p.shake = Math.min(16, p.shake +
+        (kind === "mine" ? 13 : big ? 7 : 3) * (1 - d / 900));
     }
   } else if (kind === "silent") {
     G.flashes.push({ x, y, z: 30, angle: Math.random() * 6.28, at: now, scale: 2.6, kind: "blast" });
@@ -761,7 +796,7 @@ function explode(x, y, big, opts) {
   } else {
     sfx.impact(x, y, "concrete");
   }
-  const mult = q === 2 ? 1 : q === 1 ? 0.62 : 0.34;
+  const mult = (q === 2 ? 1 : q === 1 ? 0.62 : 0.34) * (kind === "mine" ? 1.7 : 1);
   const fireN = Math.round((big ? 26 : 8) * mult);
   for (let i = 0; i < fireN; i++) {
     const a = Math.random() * Math.PI * 2, sp = 30 + Math.random() * (big ? 240 : 130);
@@ -796,8 +831,9 @@ function explode(x, y, big, opts) {
     }
   }
 }
-function floatText(x, y, text, color) {
-  G.floatTexts.push({ x, y, text, color: color || "#fff", until: performance.now() + 1300 });
+function floatText(x, y, text, color, size) {
+  G.floatTexts.push({ x, y, text, color: color || "#fff", size: size || 15,
+    until: performance.now() + 1400 });
 }
 function resupply(full) {
   G.ammo.ap = Math.min(AMMO_MAX.ap, G.ammo.ap + (full ? AMMO_MAX.ap : 10));
@@ -806,7 +842,20 @@ function resupply(full) {
   G.mineCount = Math.min(5, G.mineCount + (full ? 5 : 2));
 }
 const MINE_ARM_MS = 900, MINE_SPOT_R = 460, KIT_PICKUP_R = 64, KIT_RESPAWN_MS = 14000;
+/* mines smash instantly, so spawn areas stay mine-free (no spawn camping) */
+function mineSpotAllowed(x, y) {
+  const spots = [];
+  for (const team of ["blue", "red"]) {
+    for (const sp of CURMAP.spawns[team] || []) spots.push(sp);
+    spots.push(CURMAP.baseCenters[team]);
+    spots.push([CURMAP.extract[team].x, CURMAP.extract[team].y]);
+  }
+  for (const sp of CURMAP.ffaSpawns || []) spots.push(sp);
+  for (const sp of CURMAP.ltsSpots || []) spots.push(sp);
+  return !spots.some((sp) => dist2(x, y, sp[0], sp[1]) < 270);
+}
 function deployMine(x, y, t, ownerId) {
+  if (!mineSpotAllowed(x, y)) return null;
   if (G.mines.length > 60) G.mines.shift();
   const now = performance.now();
   G.mines.push({ x, y, team: t, ownerId: ownerId || null, at: now, armAt: now + MINE_ARM_MS, seed: Math.random() * 10 });
@@ -890,29 +939,42 @@ function tryDeployMine() {
   const p = G.player;
   if (!p || p.dead || G.endState) return;
   if (G.mineCount <= 0) { say("No landmines left — resupply from a drop or repair kit."); return; }
+  const spot = mineDeploySpot(p);
+  if (!mineSpotAllowed(spot.x, spot.y)) {
+    say("🚫 Too close to a spawn point — mines can't be planted there."); return;
+  }
   G.mineCount--;
   sfx.mineDeploy();
-  const spot = mineDeploySpot(p);
   deployMine(spot.x, spot.y, G.team);
-  say("Landmine deployed (" + G.mineCount + " left) — arming… enemy tanks will trigger it; yours won't.");
+  say("💣 Landmine deployed (" + G.mineCount + " left) — arming… an enemy tank that drives over it is smashed instantly; yours won't trigger it.");
 }
 function dropKit(x, y) {
   G.kits.push({ id: Date.now() + Math.random(), x: clamp(x, 60, WORLD.w - 60), y: clamp(y, CURMAP.kitMinY, WORLD.h - 60), at: performance.now() });
   if (G.kits.length > 9) G.kits.splice(0, G.kits.length - 9);
 }
-function hurtPlayer(rawDmg, attackerTeam, crit, fromX, fromY) {
+function hurtPlayer(rawDmg, attackerTeam, crit, fromX, fromY, opts) {
   const p = G.player, now = performance.now();
   if (p.dead || G.endState) return false;
-  if (now < p.protectUntil) return false;
-  let dmg = rawDmg * armorMult();
-  if (G.mode === "domination" && G.zoneState[0] && G.zoneState[0].owner === G.team) dmg *= 0.8;
-  dmg = Math.max(1, Math.min(300, Math.round(dmg)));
+  const instant = !!(opts && opts.instant); /* landmine: smashes at once */
+  if (!instant && now < p.protectUntil) return false;
+  let dmg;
+  if (instant) {
+    dmg = p.hp; /* ignores armour, HP pool and spawn shield */
+    p.tossAt = now; p.tossDir = Math.random() < 0.5 ? -1 : 1;
+    p.shake = Math.min(16, p.shake + 13);
+  } else {
+    dmg = rawDmg * armorMult();
+    if (G.mode === "domination" && G.zoneState[0] && G.zoneState[0].owner === G.team) dmg *= 0.8;
+    dmg = Math.max(1, Math.min(300, Math.round(dmg)));
+  }
   p.hp -= dmg;
   p.shake = Math.min(10, p.shake + (REDUCED_MOTION ? 1.5 : 5));
   if (fromX != null) { G.hitDirAngle = Math.atan2(fromY - p.y, fromX - p.x); G.hitDirUntil = now + 1500; G.hitCrit = !!crit; }
   G.dmgFlashUntil = now + 420;
   sfx.hit(crit);
-  floatText(p.x, p.y - 30, "-" + dmg + (crit ? " CRIT!" : ""), crit ? "#ff8a5c" : "#ffd9a8");
+  floatText(p.x, p.y - 30, instant ? "💣 MINE — INSTANT KO!" :
+    "-" + dmg + (crit ? " CRIT!" : ""), instant || crit ? "#ff8a5c" : "#ffd9a8",
+    instant ? 21 : crit ? 18 : 15);
   if (p.hp <= 0) {
     p.hp = 0; p.dead = true; p.respawnIn = 3; G.deaths++;
     rumbleKnockout();
@@ -924,7 +986,10 @@ function hurtPlayer(rawDmg, attackerTeam, crit, fromX, fromY) {
       if (c) { c.state = "dropped"; c.x = p.x; c.y = p.y; c.carrier = ""; }
       say("You dropped the gold crate!");
     }
-    say("Your tank was knocked out!");
+    killFeedPush(instant ? "💣 MINE KILL — your tank was smashed" :
+      "☠ Your tank was knocked out", instant);
+    pingAt(p.x, p.y, "#ff5040");
+    say(instant ? "💣 You drove over a landmine — smashed instantly!" : "Your tank was knocked out!");
     if (G.mode === "lts") endMatch(false, "Eliminated", "Your tank was knocked out — no respawns in Last Tank Standing.");
     else if (G.mode === "survival") {
       const reached = Math.max(1, G.wave);
@@ -945,16 +1010,24 @@ function hurtPlayer(rawDmg, attackerTeam, crit, fromX, fromY) {
   rumbleHit(dmg, crit);
   return false;
 }
-function damageBot(bot, dmg, byPlayer, attackerTeam) {
+function damageBot(bot, dmg, byPlayer, attackerTeam, opts) {
   if (bot.hp <= 0) return false;
-  if (performance.now() < bot.protectUntil) return false;
+  const instant = !!(opts && opts.instant); /* landmine: smashes at once */
+  if (!instant && performance.now() < bot.protectUntil) return false;
+  if (instant) {
+    dmg = bot.hp;
+    bot.tossAt = performance.now();
+    bot.tossDir = Math.random() < 0.5 ? -1 : 1;
+    floatText(bot.x, bot.y - 44, "💣 MINE — INSTANT KO!", "#ff8a5c", 20);
+  }
   bot.hp -= dmg;
   if (bot.hp > 0) {
     if (bot.boss) checkBossPhase(bot);
     return false;
   }
   bot.hp = 0; bot.respawnIn = 5;
-  explode(bot.x, bot.y, true);
+  explode(bot.x, bot.y, true, instant ? { kind: "mine" } : undefined);
+  pingAt(bot.x, bot.y, instant ? "#ff5040" : "#ffd76a");
   dropKit(bot.x + 40, bot.y + 30);
   if (G.mode === "classic" && attackerTeam) G.score[attackerTeam]++;
   if (G.mode === "survival" && bot.team === G.enemy) G.survivalKills++;
@@ -965,16 +1038,21 @@ function damageBot(bot, dmg, byPlayer, attackerTeam) {
   }
   if (byPlayer) {
     G.hitMarkerUntil = performance.now() + 350; G.hitMarkerKill = true;
-    if (bot.team !== G.team || G.mode === "lts") onPlayerKill();
-    say("💥 You knocked out " + bot.name + "!");
-  } else if (bot.team === G.team && G.mode !== "lts") {
-    say(bot.name + " was knocked out!");
+    if (bot.team !== G.team || G.mode === "lts")
+      onPlayerKill(bot.name, { mine: instant, x: bot.x, y: bot.y,
+        dist: G.player ? dist2(G.player.x, G.player.y, bot.x, bot.y) : 0 });
+    say(instant ? "💣 MINE KILL — " + bot.name + " smashed!" :
+      "💥 You knocked out " + bot.name + "!");
+  } else {
+    killFeedPush((instant ? "💣 MINE KILL — " : "💥 ") + bot.name + " was knocked out", instant);
+    pingAt(bot.x, bot.y, instant ? "#ff5040" : "#ffd76a");
+    if (bot.team === G.team && G.mode !== "lts") say(bot.name + " was knocked out!");
   }
   if (bot.boss) {
     gainXp(300); unlock("boss-slayer");
     endMatch(true, "Boss destroyed!", CURMAP.id === "desert"
       ? "Maus Prime is a burning wreck in the sand. The desert is yours, Commander."
-      : "Maus Prime is a burning wreck. The bocage is yours, Commander.");
+      : "Maus Prime is a burning wreck. Normandy is yours, Commander.");
   }
   return true;
 }
@@ -1405,8 +1483,10 @@ function updateBots(dt, now) {
     };
     let blocked = probeBlocked(want, 84) || probeBlocked(want, 48);
     for (const m of G.mines) {
-      if (m.team !== bot.team && dist2(bot.x, bot.y, m.x, m.y) < 120) {
-        want = Math.atan2(bot.y - m.y, bot.x - m.x);
+      if (m.team !== bot.team && now >= (m.armAt || 0) &&
+          dist2(bot.x, bot.y, m.x, m.y) < 205) {
+        /* spotted armed mine = instant death: swing wide around it */
+        want = Math.atan2(bot.y - m.y, bot.x - m.x) + bot.strafe * 0.85;
         blocked = false;
       }
     }
@@ -1878,7 +1958,7 @@ function updateMode(dt, now) {
       gainXp(150);
       endMatch(true, "Last Tank Standing!", CURMAP.id === "desert"
         ? "You outlasted every rival in the desert."
-        : "You outlasted every rival in the bocage.");
+        : "You outlasted every rival in Normandy.");
     }
   }
   /* survival waves */
@@ -2005,16 +2085,15 @@ function updateMode(dt, now) {
     if (now < (m.armAt || m.at + MINE_ARM_MS)) continue; /* still arming */
     let triggered = false;
     for (const bot of G.bots) {
-      if (bot.hp <= 0 || bot.team === m.team) continue;
+      if (bot.hp <= 0 || bot.team === m.team) continue; /* friendly-safe */
       if (dist2(bot.x, bot.y, m.x, m.y) < 40) {
-        const killed = damageBot(bot, 230, m.team === G.team, m.team);
+        const killed = damageBot(bot, bot.hp, m.team === G.team, m.team, { instant: true });
         if (killed && m.team === G.team) unlock("miner");
         triggered = true; break;
       }
     }
     if (!triggered && !p.dead && m.team !== G.team && dist2(p.x, p.y, m.x, m.y) < 40) {
-      hurtPlayer(230, m.team, false, m.x, m.y);
-      say("💥 You drove over a landmine!");
+      hurtPlayer(p.hp, m.team, false, m.x, m.y, { instant: true });
       triggered = true;
     }
     if (triggered) {

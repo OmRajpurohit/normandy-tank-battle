@@ -45,18 +45,18 @@ const WORLD = { w: 2400, h: 1600 };
 const NORMANDY_OBSTACLES = [
   { x:0, y:292, w:410, h:18, kind:"wall" }, { x:750, y:292, w:540, h:18, kind:"wall" }, { x:1630, y:292, w:770, h:18, kind:"wall" },
   { x:900, y:360, w:62, h:44, kind:"bunker" }, { x:1744, y:354, w:62, h:44, kind:"bunker" },
-  { x:110, y:570, w:230, h:24, kind:"hedge" }, { x:860, y:570, w:160, h:24, kind:"hedge" }, { x:1620, y:550, w:210, h:24, kind:"hedge" },
-  { x:110, y:1020, w:210, h:24, kind:"hedge" }, { x:760, y:1020, w:150, h:24, kind:"hedge" }, { x:1680, y:1030, w:210, h:24, kind:"hedge" },
-  { x:860, y:1250, w:200, h:24, kind:"hedge" }, { x:1560, y:1350, w:190, h:24, kind:"hedge" },
+  { x:110, y:570, w:230, h:24, kind:"stonewall" }, { x:860, y:570, w:160, h:24, kind:"stonewall" }, { x:1620, y:550, w:210, h:24, kind:"stonewall" },
+  { x:110, y:1020, w:210, h:24, kind:"stonewall" }, { x:760, y:1020, w:150, h:24, kind:"stonewall" }, { x:1680, y:1030, w:210, h:24, kind:"stonewall" },
+  { x:860, y:1250, w:200, h:24, kind:"stonewall" }, { x:1560, y:1350, w:190, h:24, kind:"stonewall" },
   { x:960, y:650, w:92, h:64, kind:"house" }, { x:1330, y:612, w:88, h:62, kind:"house" },
   { x:970, y:938, w:90, h:62, kind:"house" }, { x:1336, y:946, w:96, h:64, kind:"house" },
   { x:260, y:1196, w:90, h:60, kind:"house" }, { x:1846, y:706, w:88, h:60, kind:"house" },
   /* --- hiding spots / cover (along lane edges, lanes stay wide) --- */
-  /* hedgerow pockets: U-shaped bocage alcoves, open on one side */
-  { x:150, y:720, w:150, h:22, kind:"hedge" }, { x:150, y:720, w:22, h:92, kind:"hedge" }, { x:278, y:720, w:22, h:92, kind:"hedge" },
-  { x:1980, y:545, w:150, h:22, kind:"hedge" }, { x:1980, y:545, w:22, h:92, kind:"hedge" }, { x:2108, y:545, w:22, h:92, kind:"hedge" },
-  { x:420, y:1250, w:22, h:92, kind:"hedge" }, { x:548, y:1250, w:22, h:92, kind:"hedge" }, { x:420, y:1340, w:150, h:22, kind:"hedge" },
-  { x:2140, y:1290, w:22, h:92, kind:"hedge" }, { x:2268, y:1290, w:22, h:92, kind:"hedge" }, { x:2140, y:1380, w:150, h:22, kind:"hedge" },
+  /* stone-wall pockets: U-shaped alcoves, open on one side */
+  { x:150, y:720, w:150, h:22, kind:"stonewall" }, { x:150, y:720, w:22, h:92, kind:"stonewall" }, { x:278, y:720, w:22, h:92, kind:"stonewall" },
+  { x:1980, y:545, w:150, h:22, kind:"stonewall" }, { x:1980, y:545, w:22, h:92, kind:"stonewall" }, { x:2108, y:545, w:22, h:92, kind:"stonewall" },
+  { x:420, y:1250, w:22, h:92, kind:"stonewall" }, { x:548, y:1250, w:22, h:92, kind:"stonewall" }, { x:420, y:1340, w:150, h:22, kind:"stonewall" },
+  { x:2140, y:1290, w:22, h:92, kind:"stonewall" }, { x:2268, y:1290, w:22, h:92, kind:"stonewall" }, { x:2140, y:1380, w:150, h:22, kind:"stonewall" },
   /* sandbag walls */
   { x:610, y:742, w:112, h:20, kind:"sandbag" }, { x:1506, y:772, w:112, h:20, kind:"sandbag" },
   { x:1050, y:452, w:100, h:20, kind:"sandbag" }, { x:990, y:1162, w:100, h:20, kind:"sandbag" },
@@ -82,7 +82,7 @@ const NORMANDY_OBSTACLES = [
   { x:980, y:1420, w:180, h:34, kind:"trench" }, { x:1020, y:415, w:150, h:34, kind:"trench" },
   /* --- tactical layer: elevated hills (drive up, hull-down crest), embankments,
      concrete barriers, anti-tank hedgehogs / dragon's teeth. Three routes:
-     north beach long-range lane, fortified village centre, south bocage flank,
+     north beach long-range lane, fortified village centre, south field flank,
      cross-linked at x~650 / 1250 / 1850. Every blocker leaves a flank gap. --- */
   { x:620, y:430, w:260, h:170, kind:"hill" }, { x:1520, y:1010, w:260, h:170, kind:"hill" },
   { x:1080, y:560, w:240, h:140, kind:"hill" },
@@ -99,8 +99,9 @@ const NORMANDY_OBSTACLES = [
 /* solid = tanks cannot enter; crater/trench are enterable hiding pits */
 const SOLID_KINDS = new Set(["wall", "bunker", "house", "hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck",
   "sandstone", "rock", "tower", "fueltank", "pipeline", "warehouse", "barrier", "hedgehog", "teeth"]);
-const COVER_KINDS = new Set(["hedge", "sandbag", "stonewall", "ruin", "haystack", "wreck", "crater", "trench",
-  "rock", "tower", "pipeline", "dune", "hill", "embankment", "barrier", "hedgehog", "teeth"]);
+const COVER_KINDS = new Set(["sandbag", "stonewall", "ruin", "haystack", "wreck", "crater", "trench",
+  "rock", "tower", "pipeline", "dune", "hill", "embankment", "barrier", "hedgehog", "teeth",
+  "house", "sandstone", "warehouse", "bunker", "wall"]); /* buildings/concrete hide you too */
 /* obstacle heights (world units): drive height-aware LOS, shell flight,
    hull-down cover and the 3D renderer. Low cover (<28) hides the hull
    but not the turret: sightlines pass, shells pass, damage is cut. */
@@ -111,18 +112,18 @@ const LOW_COVER = new Set(["barrier", "sandbag", "stonewall", "embankment", "hed
 const NORMANDY_TREES = (() => {
   const trees = []; let s = 19440606;
   const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 26; i++) {
     const x = 60 + rnd() * (WORLD.w - 120), y = 360 + rnd() * (WORLD.h - 440);
     if (NORMANDY_OBSTACLES.some((o) => x > o.x - 40 && x < o.x + o.w + 40 && y > o.y - 40 && y < o.y + o.h + 40)) continue;
     if (Math.abs(x - 1200) < 300 && Math.abs(y - 820) < 270) continue;
     if (Math.hypot(x - 520, y - 470) < 230) continue;
     if (Math.hypot(x - 1900, y - 1120) < 230) continue;
-    if (trees.some((t) => Math.hypot(t.x - x, t.y - y) < 150)) continue;
+    if (trees.some((t) => Math.hypot(t.x - x, t.y - y) < 225)) continue;
     trees.push({ x, y, r: 16 + rnd() * 14 });
   }
   /* deliberate tree-cluster hiding groves */
-  const groves = [[980,520],[1018,556],[946,562],[1420,1080],[1458,1114],[1386,1120],
-    [240,1320],[278,1352],[2180,760],[2144,798],[560,640],[596,672],[1760,1240],[1796,1272]];
+  const groves = [[980,520],[1018,556],[1420,1080],[1458,1114],
+    [240,1320],[2180,760],[560,640],[1760,1240]];
   for (const gp of groves) {
     const x = gp[0], y = gp[1];
     if (NORMANDY_OBSTACLES.some((o) => x > o.x - 34 && x < o.x + o.w + 34 && y > o.y - 34 && y < o.y + o.h + 34)) continue;
@@ -275,7 +276,7 @@ const DESERT_PALMS = [
   [820,620,19],[1540,660,18],[1290,330,17],[1240,450,17],
   [1840,880,19],[2280,1420,20],[900,960,17],[1660,1180,17],[700,1340,18],[1340,1360,17],
   [1660,360,19],[1520,860,18],[260,340,18],[520,240,17],[2100,780,18],[900,1480,17],
-].map((p) => ({ x:p[0], y:p[1], r:p[2] }));
+].filter((p, i) => i % 3 !== 2).map((p) => ({ x:p[0], y:p[1], r:p[2] }));
 const DESERT_ZONES = [
   { id:"A", name:"Desert Village", x:450, y:820, r:125 },
   { id:"B", name:"Military Base", x:2000, y:430, r:125 },
@@ -309,9 +310,9 @@ const DESERT_DECOR = (() => {
 })();
 const MAPS = {
   normandy: {
-    id: "normandy", name: "Normandy", icon: "🌿",
-    tagline: "Bocage hedgerows, village and beachhead",
-    desc: "Golden bocage hedgerows, a stone village and the Channel beach in stylized realism. Rain and fog roll in.",
+    id: "normandy", name: "Normandy", icon: "🏰",
+    tagline: "Stone walls, village and beachhead",
+    desc: "Dry fields, stone walls, a stone village and the Channel beach in realistic colour. Rain and fog roll in.",
     obstacles: NORMANDY_OBSTACLES, trees: NORMANDY_TREES, zones: NORMANDY_ZONES,
     roads: NORMANDY_ROADS, decor: NORMANDY_DECOR,
     pocketSpots: [[225,786],[2055,611],[495,1300],[2215,1340]],
@@ -401,27 +402,19 @@ let ROADS = CURMAP.roads, GROUND_DECOR = CURMAP.decor, COVER_SPOTS = [];
 let KIT_SPOTS = CURMAP.kitSpots, CONVOY_ROUTES = CURMAP.convoyRoutes;
 let MP_FFA_SPAWNS = CURMAP.ffaSpawns;
 /* ================================================================
-   Small detail props scattered all over both maps: pebbles, grass,
-   shrubs, crates, plain barrels, sandbag piles, signs, fences,
-   rubble, shell craters, debris, bottles/cans, track ruts…
+   Ground detail scattered over both maps: pebbles, rubble,
+   shell craters and track ruts only.
    Purely visual (never solid, never block lanes): placement keeps
    clear of roads, AI routes, spawns, zones and kit spots, and the
    merged static geometry is quality-gated. Deterministic per map.
    ================================================================ */
+/* Only purposeful ground detail survives: stones, rubble, old shell
+   craters and track ruts. No bushes, grass tufts or small clutter. */
 const PROP_TYPES = {
-  normandy: [
-    ["pebble", 20], ["grass", 20], ["flower", 9], ["shrub", 11], ["crate", 5],
-    ["barrel", 4], ["sandpile", 4], ["sign", 3], ["fence", 3], ["rubble", 6],
-    ["crater", 5], ["debris", 5], ["bottles", 3], ["log", 3], ["ruts", 5],
-  ],
-  desert: [
-    ["pebble", 22], ["drygrass", 20], ["dryshrub", 11], ["crate", 5],
-    ["barrel", 4], ["sandpile", 5], ["sign", 3], ["fence", 3], ["rubble", 6],
-    ["crater", 5], ["debris", 5], ["bottles", 3], ["pot", 4], ["tyre", 3],
-    ["pallet", 3], ["ruts", 5],
-  ],
+  normandy: [["pebble", 34], ["rubble", 26], ["crater", 18], ["ruts", 22]],
+  desert: [["pebble", 36], ["rubble", 24], ["crater", 18], ["ruts", 22]],
 };
-const PROP_MEDIUM = new Set(["crate", "barrel", "sandpile", "sign", "fence", "log", "pot", "tyre", "pallet", "shrub", "dryshrub"]);
+const PROP_MEDIUM = new Set([]);
 function segDist(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1;
   const tt = clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1);
@@ -468,7 +461,7 @@ function generateProps(map) {
   };
   const props = [];
   let attempts = 0;
-  while (props.length < 640 && attempts < 9000) {
+  while (props.length < 150 && attempts < 4000) {
     attempts++;
     const type = pickType();
     const medium = PROP_MEDIUM.has(type);

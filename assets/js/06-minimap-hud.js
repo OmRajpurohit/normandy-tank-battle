@@ -21,8 +21,8 @@ function drawMinimap(now) {
       g.beginPath(); g.ellipse(pond[0] * sx, pond[1] * sy, pond[2] * sx, pond[3] * sy, 0, 0, Math.PI * 2); g.fill();
     }
   } else {
-    g.fillStyle = "#4c5a34"; g.fillRect(0, 0, W, H);
-    const fieldTints = ["#55653a", "#5d6c3e", "#4c5c34", "#66703f"];
+    g.fillStyle = "#6a6e4e"; g.fillRect(0, 0, W, H);
+    const fieldTints = ["#767a54", "#7e8058", "#6a6e4e", "#86825e"];
     for (let gy = 338, row = 0; gy < WORLD.h; gy += 190, row++) {
       for (let gx = 0, colI = 0; gx < WORLD.w; gx += 260, colI++) {
         g.fillStyle = fieldTints[Math.abs((gx * 7 + gy * 13) >> 4) % fieldTints.length];
@@ -35,7 +35,7 @@ function drawMinimap(now) {
     g.fillStyle = "rgba(248,252,250,0.85)";
     g.fillRect(0, (186 + Math.sin(now / 850) * 5) * sy, W, 1.6);
   }
-  g.fillStyle = DESERT ? "rgba(62,110,52,0.95)" : "rgba(44,58,32,0.9)";
+  g.fillStyle = DESERT ? "rgba(86,102,64,0.95)" : "rgba(70,82,54,0.9)";
   for (const t of TREES) { g.beginPath(); g.arc(t.x * sx, t.y * sy, 2.1, 0, Math.PI * 2); g.fill(); }
   g.lineCap = "round";
   for (const pass of [0, 1]) {
@@ -52,7 +52,7 @@ function drawMinimap(now) {
   OBSTACLES.forEach((o, oi) => {
     if (G.destroyedObstacles.has(oi)) return;
     g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#c9b896"
-      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "hedge" || o.kind === "stonewall" ? "#9a9a92"
       : o.kind === "crater" || o.kind === "trench" ? (DESERT ? "rgba(122,92,60,0.9)" : "rgba(58,48,32,0.85)")
       : o.kind === "dune" ? "rgba(242,216,164,0.75)"
       : o.kind === "rock" ? "#96754e"
@@ -63,11 +63,11 @@ function drawMinimap(now) {
       : o.kind === "haystack" ? "#c9a84c"
       : o.kind === "sandbag" ? "#a08c5e"
       : o.kind === "wreck" ? "#3a3a36"
-      : o.kind === "hill" ? (DESERT ? "#e8c992" : "#7d8f4e") : o.kind === "embankment" ? "#8a7a52" : o.kind === "barrier" ? "#b9b9ae" : o.kind === "hedgehog" || o.kind === "teeth" ? "#6e6e66" : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
+      : o.kind === "hill" ? (DESERT ? "#e8c992" : "#8a8a62") : o.kind === "embankment" ? "#8a7a52" : o.kind === "barrier" ? "#b9b9ae" : o.kind === "hedgehog" || o.kind === "teeth" ? "#6e6e66" : o.kind === "bunker" ? (DESERT ? "#bda37c" : "#8b8b81") : "#9c9c92";
     g.fillStyle = "rgba(40,34,22,0.3)";
     g.fillRect(o.x * sx + 1, o.y * sy + 1.2, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
     g.fillStyle = o.kind === "house" || o.kind === "ruin" || o.kind === "sandstone" ? "#c9b896"
-      : o.kind === "hedge" ? "#2e4a22"
+      : o.kind === "hedge" || o.kind === "stonewall" ? "#9a9a92"
       : o.kind === "crater" || o.kind === "trench" ? (DESERT ? "rgba(122,92,60,0.9)" : "rgba(58,48,32,0.85)")
       : o.kind === "dune" ? "rgba(242,216,164,0.75)"
       : o.kind === "rock" ? "#96754e"
@@ -209,6 +209,16 @@ function drawMinimap(now) {
     g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -4.5); g.lineTo(-5, 4.5); g.closePath(); g.fill();
     g.restore();
   }
+  /* event pings: expanding rings where tanks died */
+  G.pings = G.pings.filter((pg) => now - pg.at < 2600);
+  for (const pg of G.pings) {
+    const t = (now - pg.at) / 2600;
+    g.strokeStyle = pg.color; g.globalAlpha = 0.9 * (1 - t); g.lineWidth = 2;
+    g.beginPath(); g.arc(pg.x * sx, pg.y * sy, 3 + t * 15, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = pg.color;
+    g.beginPath(); g.arc(pg.x * sx, pg.y * sy, 2.2, 0, Math.PI * 2); g.fill();
+  }
   /* reference-style coordinate grid */
   g.strokeStyle = "rgba(30,26,18,0.34)"; g.lineWidth = 1;
   g.beginPath();
@@ -254,6 +264,17 @@ function updateHud(force) {
   $("hudFeed").innerHTML = G.feed
     .filter((f) => now - f.at < 7000)
     .map((f) => "<div>" + escapeHtml(f.text) + "</div>").join("");
+  $("hudKillFeed").innerHTML = G.killFeed
+    .filter((f) => now - f.at < 6500)
+    .map((f) => '<div class="' + (f.mine ? "mine" : "") + '">' + escapeHtml(f.text) + "</div>").join("");
+  const medalEl = $("hudMedal");
+  if (G.medal && now < G.medal.until) {
+    medalEl.querySelector(".medal-title").textContent = "🏅 " + G.medal.title;
+    medalEl.querySelector(".medal-sub").textContent = G.medal.sub;
+    medalEl.classList.add("on");
+  } else medalEl.classList.remove("on");
+  $("hudStreak").textContent = G.killStreak >= 2 && now - G.lastKillAt < 9000
+    ? "🔥 " + G.killStreak + " kill streak" : "";
   const banner = $("hudBanner");
   if (G.banner && now < G.banner.until) {
     banner.textContent = G.banner.text;
@@ -335,13 +356,22 @@ function updateHud(force) {
   drawMinimap(now);
 }
 function scoresHtml() {
+  const mvpLine = () => {
+    let best = { name: G.callsign + " (you)", kills: G.matchKills };
+    const pool = MP.active ? MP.viewEntities : G.bots;
+    for (const b of pool) if ((b.kills || 0) > best.kills)
+      best = { name: b.name, kills: b.kills || 0 };
+    return '<p class="hint" style="font-size:15px">🏆 <strong>MVP: ' + escapeHtml(best.name) +
+      "</strong> · " + best.kills + " knockouts · your best streak " + G.bestStreak +
+      " · " + G.matchDestroyed + " structures destroyed · +" + G.xpEarned + " XP</p>";
+  };
   if (MP.active) {
     const rows = MP.viewEntities.map((e) => ({
       name: e.name + (e.id === MP.myId ? " (you)" : "") + (e.isAI ? " 🤖" : ""),
       team: MP.settings.teams ? e.team : "ffa", color: e.color, kills: e.kills, deaths: e.deaths || 0,
       hp: e.hp > 0 ? Math.round(e.hp) + "/" + e.maxHp : "knocked out",
     })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-    return "<p class=\"hint\" style=\"font-size:14px\">" + escapeHtml(scoreLine()) + "</p>" +
+    return mvpLine() + "<p class=\"hint\" style=\"font-size:14px\">" + escapeHtml(scoreLine()) + "</p>" +
       '<table class="scores"><tr><th>Tank</th><th>' + (MP.settings.teams ? "Team" : "Colour") +
       "</th><th>Kills</th><th>Deaths</th><th>HP</th></tr>" +
       rows.map((r) => "<tr><td>" + escapeHtml(r.name) + '</td><td style="color:' +
@@ -355,7 +385,7 @@ function scoresHtml() {
       hp: b.hp > 0 ? Math.round(b.hp) + "/" + b.maxHp : (b.eliminated ? "eliminated" : "knocked out") });
   }
   rows.sort((a, b) => b.kills - a.kills);
-  return "<p class=\"hint\" style=\"font-size:14px\">" + escapeHtml(scoreLine()) + "</p>" +
+  return mvpLine() + "<p class=\"hint\" style=\"font-size:14px\">" + escapeHtml(scoreLine()) + "</p>" +
     '<table class="scores"><tr><th>Tank</th><th>Team</th><th>Kills</th><th>HP</th></tr>' +
     rows.map((r) => "<tr><td>" + escapeHtml(r.name) + '</td><td style="color:' +
       (r.team === "blue" ? "#7ab8e0" : "#e08a7a") + '">' + r.team.toUpperCase() + "</td><td>" +
