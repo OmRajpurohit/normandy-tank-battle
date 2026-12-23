@@ -233,7 +233,7 @@
               <button type="button" data-quality="high" aria-pressed="false">High</button>
               <button type="button" data-quality="low" aria-pressed="false">Low</button>
             </div>
-            <p class="hint">Auto trims particles, shadows and resolution if the frame rate dips.</p>
+            <p class="hint">3D battlefield with sun shadows. Auto trims shadow size, particles and resolution if the frame rate dips, so it stays smooth.</p>
             <div class="row" style="margin-top:8px">
               <button type="button" class="switch" id="tglGrain" aria-pressed="true"><span class="track"></span>Film grain &amp; vignette</button>
             </div>
@@ -246,7 +246,7 @@
         </div>
         <div class="row" style="margin-top:16px">
           <button type="button" class="btn" id="btnDownload2">⬇ Download standalone file</button>
-          <span class="hint">One HTML file — solo works offline, multiplayer needs internet.</span>
+          <span class="hint">Solo works offline after load; multiplayer needs internet.</span>
         </div>
       </div>
 
@@ -307,6 +307,7 @@
 </section>
 
 <div id="battle" aria-label="Battlefield">
+  <canvas id="glCanvas" aria-hidden="true"></canvas>
   <canvas id="gameCanvas"></canvas>
   <div class="hud" id="hudTop">
     <div class="hudbox">
@@ -332,7 +333,7 @@
     <div id="kitHint"></div>
     <div id="hudHidden">🌿 HIDDEN — enemy spotting reduced</div>
   </div>
-  <div class="hud" id="hudMap"><canvas id="minimap" width="180" height="120"></canvas></div>
+  <div class="hud" id="hudMap"><canvas id="minimap" width="216" height="144"></canvas></div>
 
   <div id="touchUI">
     <div id="joyBase"><div id="joyNub"></div></div>
