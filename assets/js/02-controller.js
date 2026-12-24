@@ -129,8 +129,10 @@ function parsePad(p, mapping) {
     actions = {
       ammo: pressedAt(mapping.ammoButton), mine: pressedAt(mapping.mineButton),
       repair: pressedAt(mapping.repairButton), pause: pressedAt(mapping.pauseButton),
-      squadPrev: !used.has(PAD.lb) && pressedAt(PAD.lb),
-      squadNext: !used.has(PAD.rb) && pressedAt(PAD.rb),
+      smoke: !used.has(PAD.lb) && pressedAt(PAD.lb),
+      track: !used.has(PAD.rb) && pressedAt(PAD.rb),
+      special: !used.has(PAD.r3) && pressedAt(PAD.r3),
+      squadPrev: dpad.left, squadNext: dpad.right,
       scoreboard: !used.has(PAD.back) && pressedAt(PAD.back),
       back: pressedAt(PAD.b),
       confirm: fire || pressedAt(mapping.pauseButton),
@@ -140,7 +142,8 @@ function parsePad(p, mapping) {
     boost = valueAt(PAD.lt) > 0.25 || pressedAt(PAD.l3);
     actions = {
       ammo: pressedAt(PAD.y), mine: pressedAt(PAD.b), repair: pressedAt(PAD.x),
-      pause: pressedAt(PAD.start), squadPrev: pressedAt(PAD.lb), squadNext: pressedAt(PAD.rb),
+      smoke: pressedAt(PAD.lb), track: pressedAt(PAD.rb), special: pressedAt(PAD.r3),
+      pause: pressedAt(PAD.start), squadPrev: dpad.left, squadNext: dpad.right,
       scoreboard: pressedAt(PAD.back), back: pressedAt(PAD.b),
       confirm: fire || pressedAt(PAD.start),
     };
@@ -150,7 +153,8 @@ function parsePad(p, mapping) {
     boost = pressedAt(10) && !anyPressed([8, 9, 11]);
     actions = {
       ammo: pressedAt(3), mine: pressedAt(1), repair: pressedAt(2),
-      pause: anyPressed([9, 11]), squadPrev: pressedAt(4), squadNext: false,
+      smoke: pressedAt(4), track: false, special: false,
+      pause: anyPressed([9, 11]), squadPrev: dpad.left, squadNext: dpad.right,
       scoreboard: anyPressed([8, 10]), back: pressedAt(1),
       confirm: fire || anyPressed([9, 11]),
     };

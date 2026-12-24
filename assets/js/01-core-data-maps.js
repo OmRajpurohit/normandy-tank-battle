@@ -42,14 +42,60 @@ const TANKS = [
 ];
 const tankById = (id) => TANKS.find((t) => t.id === id) || TANKS[0];
 const WORLD = { w: 2400, h: 1600 };
+/* Central death crater on BOTH maps: rim radius 175, a tank whose centre
+   crosses killR 142 falls in and is eliminated (respawn exactly 3.0s in
+   respawn modes). Depth 58 world units below the surrounding terrain. */
+const CRATER = { x: 1200, y: 800, r: 175, killR: 142, depth: 58 };
+const craterDist = (x, y) => Math.hypot(x - CRATER.x, y - CRATER.y);
+const inCraterKill = (x, y) => craterDist(x, y) < CRATER.killR;
+function craterDelta(x, y) {
+  const d = craterDist(x, y);
+  if (d > CRATER.r + 80) return 0;
+  const t = d / CRATER.r;
+  let delta = 0;
+  if (t < 1) {
+    const u = clamp((1 - t) / 0.42, 0, 1);
+    delta = -CRATER.depth * (u * u * (3 - 2 * u));
+  }
+  const lip = 7 * Math.exp(-Math.pow((d - CRATER.r) / 30, 2));
+  return delta + lip;
+}
+/* steer a goal around the pit: if the straight line bot->goal crosses the
+   crater, detour via a point outside the rim on the bot's side. */
+function craterAvoidGoal(e, goal) {
+  if (!goal) return goal;
+  const gd = craterDist(goal.x, goal.y);
+  let gx = goal.x, gy = goal.y;
+  if (gd < CRATER.r + 60) { /* goal itself in/near the pit: pull it to the rim */
+    const a = Math.atan2(goal.y - CRATER.y, goal.x - CRATER.x);
+    gx = CRATER.x + Math.cos(a) * (CRATER.r + 85);
+    gy = CRATER.y + Math.sin(a) * (CRATER.r + 85);
+    goal = { x: gx, y: gy, reverse: goal.reverse };
+  }
+  const dx = gx - e.x, dy = gy - e.y, len2 = dx * dx + dy * dy || 1;
+  const tt = clamp(((CRATER.x - e.x) * dx + (CRATER.y - e.y) * dy) / len2, 0, 1);
+  const px = e.x + dx * tt, py = e.y + dy * tt;
+  if (Math.hypot(CRATER.x - px, CRATER.y - py) > CRATER.r + 62) return goal;
+  if (craterDist(e.x, e.y) < CRATER.r + 70) return goal; /* already at rim: let probes handle it */
+  const side = Math.sign(dx * (CRATER.y - e.y) - dy * (CRATER.x - e.x)) || 1;
+  const a = Math.atan2(e.y - CRATER.y, e.x - CRATER.x) + side * 1.15;
+  const detour = { x: CRATER.x + Math.cos(a) * (CRATER.r + 105),
+    y: CRATER.y + Math.sin(a) * (CRATER.r + 105), reverse: goal.reverse };
+  return craterDist(e.x, e.y) > CRATER.r + 130 && Math.hypot(detour.x - e.x, detour.y - e.y) > 70
+    ? detour : goal;
+}
+const craterProbeBlocked = (e, x, y) => {
+  const pd = craterDist(x, y);
+  return pd < CRATER.r + 16 && pd < craterDist(e.x, e.y) - 3;
+};
 const NORMANDY_OBSTACLES = [
   { x:0, y:292, w:410, h:18, kind:"wall" }, { x:750, y:292, w:540, h:18, kind:"wall" }, { x:1630, y:292, w:770, h:18, kind:"wall" },
   { x:900, y:360, w:62, h:44, kind:"bunker" }, { x:1744, y:354, w:62, h:44, kind:"bunker" },
   { x:110, y:570, w:230, h:24, kind:"stonewall" }, { x:860, y:570, w:160, h:24, kind:"stonewall" }, { x:1620, y:550, w:210, h:24, kind:"stonewall" },
   { x:110, y:1020, w:210, h:24, kind:"stonewall" }, { x:760, y:1020, w:150, h:24, kind:"stonewall" }, { x:1680, y:1030, w:210, h:24, kind:"stonewall" },
   { x:860, y:1250, w:200, h:24, kind:"stonewall" }, { x:1560, y:1350, w:190, h:24, kind:"stonewall" },
-  { x:960, y:650, w:92, h:64, kind:"house" }, { x:1330, y:612, w:88, h:62, kind:"house" },
-  { x:970, y:938, w:90, h:62, kind:"house" }, { x:1336, y:946, w:96, h:64, kind:"house" },
+  { x:915, y:605, w:92, h:64, kind:"house" }, { x:1430, y:620, w:88, h:62, kind:"house" },
+  { x:920, y:1015, w:90, h:62, kind:"house" }, { x:1420, y:1020, w:96, h:64, kind:"house" },
   { x:260, y:1196, w:90, h:60, kind:"house" }, { x:1846, y:706, w:88, h:60, kind:"house" },
   /* --- hiding spots / cover (along lane edges, lanes stay wide) --- */
   /* stone-wall pockets: U-shaped alcoves, open on one side */
@@ -77,7 +123,6 @@ const NORMANDY_OBSTACLES = [
   /* crater pits + trench lines: drive IN to hide (not solid) */
   { x:780, y:450, w:100, h:72, kind:"crater" }, { x:1470, y:585, w:100, h:74, kind:"crater" },
   { x:560, y:1180, w:104, h:74, kind:"crater" }, { x:1960, y:860, w:104, h:74, kind:"crater" },
-  { x:1120, y:760, w:100, h:70, kind:"crater" },
   { x:420, y:960, w:170, h:34, kind:"trench" }, { x:1580, y:850, w:160, h:34, kind:"trench" },
   { x:980, y:1420, w:180, h:34, kind:"trench" }, { x:1020, y:415, w:150, h:34, kind:"trench" },
   /* --- tactical layer: elevated hills (drive up, hull-down crest), embankments,
@@ -85,11 +130,11 @@ const NORMANDY_OBSTACLES = [
      north beach long-range lane, fortified village centre, south field flank,
      cross-linked at x~650 / 1250 / 1850. Every blocker leaves a flank gap. --- */
   { x:620, y:430, w:260, h:170, kind:"hill" }, { x:1520, y:1010, w:260, h:170, kind:"hill" },
-  { x:1080, y:560, w:240, h:140, kind:"hill" },
-  { x:880, y:760, w:150, h:26, kind:"embankment" }, { x:1360, y:880, w:150, h:26, kind:"embankment" },
+  { x:900, y:430, w:200, h:110, kind:"hill" },
+  { x:800, y:760, w:150, h:26, kind:"embankment" }, { x:1420, y:900, w:150, h:26, kind:"embankment" },
   { x:760, y:1080, w:26, h:140, kind:"embankment" }, { x:1620, y:740, w:26, h:140, kind:"embankment" },
   { x:640, y:876, w:100, h:18, kind:"barrier" }, { x:1606, y:796, w:100, h:18, kind:"barrier" },
-  { x:1186, y:1036, w:18, h:84, kind:"barrier" }, { x:1420, y:560, w:90, h:18, kind:"barrier" },
+  { x:1320, y:1160, w:18, h:84, kind:"barrier" }, { x:1420, y:560, w:90, h:18, kind:"barrier" },
   { x:872, y:612, w:32, h:32, kind:"hedgehog" }, { x:1528, y:676, w:32, h:32, kind:"hedgehog" },
   { x:572, y:972, w:32, h:32, kind:"hedgehog" }, { x:1836, y:972, w:32, h:32, kind:"hedgehog" },
   { x:1022, y:1276, w:32, h:32, kind:"hedgehog" }, { x:1478, y:428, w:32, h:32, kind:"hedgehog" },
@@ -138,12 +183,12 @@ const OBSTACLE_HP = { hedge:150, wall:520, bunker:950, house:680, sandbag:240, s
 const TREE_HP = 95;
 const NORMANDY_ZONES = [
   { id:"A", name:"Beachhead", x:700, y:470, r:115 },
-  { id:"B", name:"Village", x:1195, y:825, r:130 },
+  { id:"B", name:"Village", x:1200, y:1140, r:125 },
   { id:"C", name:"Crossroads", x:1850, y:1180, r:115 },
 ];
 const NORMANDY_ROADS = [
-  { pts:[[580,250],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180],[2200,1400]], w:62 },
-  { pts:[[1460,250],[1460,480],[1330,700],[1195,825]], w:54 },
+  { pts:[[580,250],[580,470],[820,700],[860,900],[1020,980],[1240,1080],[1450,1060],[1560,1010],[1850,1180],[2200,1400]], w:62 },
+  { pts:[[1460,250],[1460,480],[1330,640],[1240,560]], w:54 },
   { pts:[[120,1450],[700,1330],[1195,1100],[1850,1180],[2330,1120]], w:54 },
   { pts:[[260,330],[900,345],[1700,340],[2330,360]], w:48 },
 ];
@@ -219,13 +264,13 @@ const DESERT_OBSTACLES = [
   { x:1240, y:400, w:160, h:34, kind:"trench" },
   { x:860, y:560, w:100, h:70, kind:"crater" },
   /* --- centre crossroads / abandoned outpost --- */
-  { x:1104, y:684, w:86, h:62, kind:"ruin" }, { x:1344, y:674, w:96, h:62, kind:"sandstone" },
-  { x:1284, y:904, w:62, h:44, kind:"bunker" },
-  { x:1000, y:876, w:104, h:18, kind:"sandbag" },
+  { x:920, y:760, w:80, h:58, kind:"ruin" }, { x:1400, y:760, w:96, h:62, kind:"sandstone" },
+  { x:1330, y:1030, w:62, h:44, kind:"bunker" },
+  { x:940, y:920, w:104, h:18, kind:"sandbag" },
   { x:1484, y:604, w:18, h:92, kind:"stonewall" },
   { x:884, y:700, w:80, h:42, kind:"wreck" },
   { x:1450, y:860, w:100, h:72, kind:"crater" },
-  { x:1080, y:960, w:170, h:34, kind:"trench" },
+  { x:1020, y:1020, w:170, h:34, kind:"trench" },
   /* --- Zone D: Open Desert (south-centre) --- */
   { x:850, y:1000, w:280, h:100, kind:"dune" }, { x:1300, y:1010, w:300, h:105, kind:"dune" },
   { x:1000, y:1400, w:300, h:110, kind:"dune" }, { x:1500, y:1410, w:280, h:100, kind:"dune" },
@@ -258,10 +303,10 @@ const DESERT_OBSTACLES = [
      Routes: north canyon->base, fortified centre village->crossroads,
      south open-desert flank; cross-links at village / crossroads / refinery. --- */
   { x:980, y:1080, w:300, h:180, kind:"hill" }, { x:560, y:1160, w:240, h:160, kind:"hill" },
-  { x:1580, y:700, w:240, h:160, kind:"hill" }, { x:940, y:600, w:200, h:120, kind:"hill" },
+  { x:1580, y:700, w:240, h:160, kind:"hill" }, { x:900, y:560, w:150, h:90, kind:"hill" },
   { x:800, y:760, w:26, h:130, kind:"embankment" }, { x:1900, y:660, w:150, h:26, kind:"embankment" },
   { x:1760, y:1080, w:26, h:140, kind:"embankment" }, { x:1120, y:560, w:140, h:26, kind:"embankment" },
-  { x:964, y:764, w:104, h:16, kind:"barrier" }, { x:1674, y:844, w:16, h:96, kind:"barrier" },
+  { x:880, y:880, w:104, h:16, kind:"barrier" }, { x:1674, y:844, w:16, h:96, kind:"barrier" },
   { x:520, y:1020, w:96, h:16, kind:"barrier" }, { x:2074, y:736, w:104, h:16, kind:"barrier" },
   { x:840, y:752, w:32, h:32, kind:"hedgehog" }, { x:2040, y:660, w:32, h:32, kind:"hedgehog" },
   { x:1804, y:984, w:32, h:32, kind:"hedgehog" }, { x:1148, y:288, w:32, h:32, kind:"hedgehog" },
@@ -272,7 +317,7 @@ const DESERT_OBSTACLES = [
 const DESERT_PALMS = [
   [180,1160,22],[300,1060,19],[520,1160,21],[560,1240,18],[170,1470,20],[620,1470,19],[470,1470,18],[120,1280,19],
   [210,600,20],[660,600,19],[160,980,21],[700,980,18],[380,540,18],[560,1010,19],
-  [1120,660,21],[1360,640,19],[1240,700,18],[1000,670,19],[1500,640,20],
+  [1060,600,21],[1360,640,19],[1280,540,18],[1000,670,19],[1500,640,20],
   [820,620,19],[1540,660,18],[1290,330,17],[1240,450,17],
   [1840,880,19],[2280,1420,20],[900,960,17],[1660,1180,17],[700,1340,18],[1340,1360,17],
   [1660,360,19],[1520,860,18],[260,340,18],[520,240,17],[2100,780,18],[900,1480,17],
@@ -283,13 +328,13 @@ const DESERT_ZONES = [
   { id:"C", name:"Oil Refinery", x:2050, y:1240, r:125 },
 ];
 const DESERT_ROADS = [
-  { pts:[[120,820],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[1990,660],[2000,560]], w:64 },
-  { pts:[[450,820],[450,560],[620,520],[850,600],[1200,620],[1560,590],[1720,435],[1900,435]], w:54 },
+  { pts:[[120,820],[450,820],[850,820],[900,900],[1080,980],[1300,1010],[1500,920],[1650,800],[1800,700],[1990,660],[2000,560]], w:64 },
+  { pts:[[450,820],[450,560],[620,520],[850,600],[1050,540],[1350,540],[1560,590],[1720,435],[1900,435]], w:54 },
   { pts:[[320,1300],[900,1300],[1400,1300],[1900,1300],[1855,1150]], w:58 },
   { pts:[[320,1300],[230,1080],[230,820],[450,820]], w:54 },
-  { pts:[[1200,820],[1200,1120],[1200,1300]], w:52 },
+  { pts:[[1200,1040],[1200,1120],[1200,1300]], w:52 },
   { pts:[[1550,760],[1800,920],[1855,1150]], w:52 },
-  { pts:[[1175,150],[1175,260],[1245,380],[1100,520],[1200,620]], w:50 },
+  { pts:[[1175,150],[1175,260],[1245,380],[1100,520],[1200,540]], w:50 },
 ];
 
 /* seeded desert ground decor: sand patches, dry tufts, stone lines */
@@ -322,14 +367,14 @@ const MAPS = {
     hull: { blue: 0.6, red: Math.PI + 0.6 },
     extract: { blue: { x:430, y:520 }, red: { x:1970, y:1080 } },
     crates: { blue: [[420,620],[300,450],[520,380]], red: [[1980,980],[2100,1150],[1880,1250]] },
-    kitSpots: [[700,470],[1195,825],[1850,1180],[520,1080],[1500,640],[900,1250],[1750,450],[380,820]],
+    kitSpots: [[700,470],[980,820],[1850,1180],[520,1080],[1500,640],[900,1250],[1750,450],[380,820]],
     barrels: [[640,640],[905,760],[1500,640],[1750,900],[520,1080],[1100,1120],[2050,760],[380,820],[1350,420],[820,420],[1900,1300],[650,1400]],
     ltsSpots: [[350,500],[2050,500],[350,1350],[2050,1350],[1200,420],[700,1250],[1750,700]],
     ffaSpawns: [[350,500],[2050,500],[350,1350],[2050,1350],[1200,450],[700,1250],[1750,700],[520,820],[1900,1250],[900,520],[1500,1350],[1200,1100]],
     bossSpawn: [1750, 820],
     survivalSpots: [[2050,500],[2050,1150],[1500,420],[1200,1350]],
     convoyRoutes: [
-      [[580,300],[580,470],[820,700],[1195,825],[1560,1010],[1850,1180]],
+      [[580,300],[580,470],[820,700],[860,900],[1020,980],[1240,1080],[1450,1060],[1560,1010],[1850,1180]],
       [[580,300],[580,470],[700,900],[760,1280],[1300,1330],[1850,1180]],
     ],
     truckStart: { x:580, y:300, angle:Math.PI / 2, stepX:-8, stepY:95 },
@@ -341,11 +386,11 @@ const MAPS = {
       { id:"f-c", kind:"fence", team:"blue", x:986, y:1246, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
       { id:"radar-mid", kind:"radar", team:"red", x:1210, y:540, w:50, h:50, hp:600, maxHp:600, reload:0, label:"Radar post" },
     ],
-    shrinkCenter: [1200, 820],
+    shrinkCenter: [1200, 800],
     zoneLabels: [],
     routes: [
       { id:"north", name:"Beach lane", role:"open", pts:[[430,520],[800,512],[1200,512],[1540,500],[1820,500],[1980,700],[2060,1010]] },
-      { id:"centre", name:"Village road", role:"fortified", pts:[[430,620],[720,700],[1195,825],[1560,860],[1600,1120],[1850,1180],[2060,1010]] },
+      { id:"centre", name:"Village road", role:"fortified", pts:[[430,620],[720,760],[880,940],[1080,1040],[1350,1040],[1560,960],[1600,1120],[1850,1180],[2060,1010]] },
       { id:"south", name:"Bocage flank", role:"flank", pts:[[430,700],[520,1080],[760,1220],[980,1420],[1400,1300],[1850,1180],[2060,1010]] },
     ],
   },
@@ -355,21 +400,21 @@ const MAPS = {
     desc: "Bleached sandstone village, fortified base, winding canyon, open dunes and an explosive refinery in stylized realism. Sand slows you off-road; sandstorms kill visibility.",
     obstacles: DESERT_OBSTACLES, trees: DESERT_PALMS, zones: DESERT_ZONES,
     roads: DESERT_ROADS, decor: DESERT_DECOR,
-    pocketSpots: [[450,760],[2000,430],[1200,820],[2055,1150]],
+    pocketSpots: [[450,760],[2000,430],[1200,540],[2055,1150]],
     minY: 64, guardY: 150, coverMinY: 130, kitMinY: 110, artyMinY: 120, supplyMinY: 160, ambushMinY: 140,
     sandSlow: 0.87, weatherSet: ["clear", "clear", "dust", "sandstorm"],
     spawns: { blue: [[300,1300],[400,1380],[220,1210]], red: [[2050,330],[2140,460],[1960,540]] },
     hull: { blue: -0.5, red: Math.PI - 0.5 },
     extract: { blue: { x:320, y:1300 }, red: { x:2000, y:430 } },
     crates: { blue: [[450,760],[320,1180],[600,980]], red: [[1900,430],[2100,470],[2050,1240]] },
-    kitSpots: [[450,820],[2000,430],[2075,990],[1200,820],[1200,1240],[1200,360],[320,1180],[900,620]],
-    barrels: [[1860,600],[2220,600],[1960,1080],[2140,1080],[2060,1240],[420,760],[1200,360],[1240,780],[1100,1280],[1600,1180],[460,1240],[700,520]],
-    ltsSpots: [[450,820],[2050,330],[1200,360],[320,1300],[2050,1240],[1200,820],[1200,1240]],
-    ffaSpawns: [[450,820],[2050,330],[320,1300],[2050,1240],[1200,360],[1200,1240],[2000,430],[700,620],[1600,820],[900,1300],[2140,460],[1200,820]],
+    kitSpots: [[450,820],[2000,430],[2075,990],[1200,540],[1200,1240],[1200,360],[320,1180],[900,620]],
+    barrels: [[1860,600],[2220,600],[1960,1080],[2140,1080],[2060,1240],[420,760],[1200,360],[1420,700],[1100,1280],[1600,1180],[460,1240],[700,520]],
+    ltsSpots: [[450,820],[2050,330],[1200,360],[320,1300],[2050,1240],[980,820],[1200,1240]],
+    ffaSpawns: [[450,820],[2050,330],[320,1300],[2050,1240],[1200,360],[1200,1240],[2000,430],[700,620],[1600,820],[900,1300],[2140,460],[980,820]],
     bossSpawn: [1250, 1180],
     survivalSpots: [[1200,300],[2050,330],[2050,1240],[900,420]],
     convoyRoutes: [
-      [[300,820],[450,820],[850,820],[1200,820],[1550,760],[1800,700],[1990,660],[2000,560]],
+      [[300,820],[450,820],[850,820],[900,900],[1080,980],[1300,1010],[1500,920],[1650,800],[1800,700],[1990,660],[2000,560]],
       [[300,820],[230,820],[230,1080],[320,1300],[900,1300],[1400,1300],[1900,1300],[1855,1150],[1800,920],[1550,760],[1800,700],[1990,660],[2000,560]],
     ],
     truckStart: { x:300, y:820, angle:0, stepX:-85, stepY:0 },
@@ -379,9 +424,9 @@ const MAPS = {
       { id:"f-a", kind:"fence", team:"blue", x:736, y:916, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
       { id:"f-b", kind:"fence", team:"red", x:1688, y:1080, w:14, h:96, hp:130, maxHp:130, reload:0, label:"Fence" },
       { id:"f-c", kind:"fence", team:"blue", x:1064, y:1064, w:110, h:14, hp:130, maxHp:130, reload:0, label:"Fence" },
-      { id:"radar-mid", kind:"radar", team:"red", x:1224, y:644, w:50, h:50, hp:600, maxHp:600, reload:0, label:"Radar post" },
+      { id:"radar-mid", kind:"radar", team:"red", x:1080, y:470, w:50, h:50, hp:600, maxHp:600, reload:0, label:"Radar post" },
     ],
-    shrinkCenter: [1200, 820],
+    shrinkCenter: [1200, 800],
     zoneLabels: [
       { id:"A", name:"Village", x:450, y:600 }, { id:"B", name:"Military Base", x:2000, y:255 },
       { id:"C", name:"Canyon", x:1200, y:250 }, { id:"D", name:"Open Desert", x:1200, y:990 },
@@ -389,7 +434,7 @@ const MAPS = {
     ],
     routes: [
       { id:"north", name:"Canyon run", role:"flank", pts:[[320,1300],[450,820],[450,560],[700,415],[1100,415],[1180,415],[1250,240],[1555,200],[1555,430],[1650,430],[2000,430]] },
-      { id:"centre", name:"Village road", role:"fortified", pts:[[320,1300],[450,820],[850,820],[1200,820],[1550,760],[1950,700],[2000,560],[2000,430]] },
+      { id:"centre", name:"Village road", role:"fortified", pts:[[320,1300],[450,820],[850,820],[920,920],[1100,1000],[1350,980],[1550,840],[1950,700],[2000,560],[2000,430]] },
       { id:"south", name:"Open desert", role:"open", pts:[[320,1300],[680,1240],[1060,1240],[1600,1300],[1900,1300],[1900,1380],[2080,1380],[2080,1240],[2000,760],[2000,430]] },
     ],
   },
@@ -431,7 +476,7 @@ function generateProps(map) {
     return types[0][0];
   };
   const solids = map.obstacles.filter((o) => SOLID_KINDS.has(o.kind));
-  const keepOut = [];
+  const keepOut = [[CRATER.x, CRATER.y, CRATER.r + 46]];
   for (const z of map.zones) keepOut.push([z.x, z.y, 120]);
   for (const s of map.kitSpots) keepOut.push([s[0], s[1], 86]);
   for (const b of map.barrels) keepOut.push([b[0], b[1], 46]);
@@ -569,7 +614,7 @@ function driveReset(e, x, y, hull) {
   if (x != null) e.x = x;
   if (y != null) e.y = y;
   if (hull != null) { e.hull = hull; e.turret = hull; }
-  e.speed = 0; e.vx = 0; e.vy = 0; e.turnRate = 0; e.throttle = 0;
+  e.speed = 0; e.vx = 0; e.vy = 0; e.kx = 0; e.ky = 0; e.turnRate = 0; e.throttle = 0;
   e.trackL = 0; e.trackR = 0; e.latSlip = 0; e.pitch = 0; e.roll = 0;
   e._pitch = 0; e._roll = 0; e._spd = 0;
   e._markX = e.x; e._markY = e.y; e._markHull = e.hull;
@@ -630,6 +675,15 @@ function driveStep(e, def, dt, opts) {
   e.vy = fy * e.speed + ry * lat;
   e.x += e.vx * dt;
   e.y += e.vy * dt;
+  /* external knockback impulse (HE / mine blast / AP-X / ramming):
+     decays fast so it shoves, never ice-slides */
+  if (e.kx || e.ky) {
+    e.x += e.kx * dt;
+    e.y += e.ky * dt;
+    const kd = Math.exp(-3.4 * dt);
+    e.kx *= kd; e.ky *= kd;
+    if (Math.hypot(e.kx, e.ky) < 2) { e.kx = 0; e.ky = 0; }
+  }
   /* --- per-track ground speeds: right track slows in a right turn --- */
   const halfTrack = (def.hullW || 34) * 0.5 * (e.scale || 1);
   e.trackL = e.speed + e.turnRate * halfTrack;
@@ -811,7 +865,7 @@ const MODES = [
   { id:"boss", name:"Boss Battle", tagline:"Landkreuzer 'Maus Prime'",
     objective:"Destroy the experimental super-heavy tank. It has 3 combat phases, summons escorts, and a glowing rear engine weak point — flank it. You have 3 lives.", victory:"Destroy the boss for a big XP reward." },
   { id:"convoy", name:"Convoy Protection", tagline:"Escort the trucks",
-    objective:"Escort 3 supply trucks across the map. Ambushes will target the trucks — defend them, repair with R (hold X on controller), switch route with T.", victory:"Get at least one truck to the destination." },
+    objective:"Escort 3 supply trucks across the map. Ambushes will target the trucks — defend them, repair with R (hold X on controller), switch route with V.", victory:"Get at least one truck to the destination." },
   { id:"base", name:"Base Destruction", tagline:"Raze their command centre",
     objective:"Destroy the enemy command centre while defending your own. Knock out their ammo depot and radar to weaken them; repair your structures with R (hold X).", victory:"Destroy the enemy command centre first." },
 ];
@@ -944,12 +998,13 @@ function pointBlocked(x, y, r) {
 /* guaranteed-clear spawn: spiral out from the wanted spot until free */
 function clearSpawn(x, y, r) {
   r = r || 30;
-  if (!pointBlocked(x, y, r)) return { x, y };
-  for (let ring = 44; ring <= 360; ring += 36) {
+  const bad = (px, py) => pointBlocked(px, py, r) || craterDist(px, py) < CRATER.r + 55;
+  if (!bad(x, y)) return { x, y };
+  for (let ring = 44; ring <= 560; ring += 36) {
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2 + ring * 0.01;
       const nx = x + Math.cos(a) * ring, ny = y + Math.sin(a) * ring;
-      if (!pointBlocked(nx, ny, r)) return { x: nx, y: ny };
+      if (!bad(nx, ny)) return { x: nx, y: ny };
     }
   }
   return { x: clamp(x, 80, WORLD.w - 80), y: clamp(y, CURMAP.coverMinY, WORLD.h - 80) };
@@ -1027,7 +1082,7 @@ function elevationAt(x, y) {
     const v = h * fall * fall;
     if (h > 0) e = Math.max(e, v); else e = Math.min(e, v);
   }
-  return e;
+  return e + craterDelta(x, y);
 }
 const eyeZ = (x, y) => elevationAt(x, y) + 27;
 /* hull-down: low cover or a crest between shooter and target hides the hull,
@@ -1071,6 +1126,17 @@ function lineOfSight(x1, y1, x2, y2, solid) {
     const t = segRectT(ax, ay, bx, by, o);
     if (t && h + elevationAt(o.x + o.w / 2, o.y + o.h / 2) > lineH((t[0] + t[1]) / 2)) return false;
   }
+  /* smoke clouds block sightlines through (and out of) the cloud */
+  if (typeof G !== "undefined" && G.smokes) {
+    const nowS = performance.now();
+    for (const sm of G.smokes) {
+      if (sm.until <= nowS) continue;
+      const rr = smokeRadius(sm, nowS) * 0.94;
+      const vx = bx - ax, vy = by - ay, len2 = vx * vx + vy * vy || 1;
+      const tt = clamp(((sm.x - ax) * vx + (sm.y - ay) * vy) / len2, 0, 1);
+      if (Math.hypot(sm.x - (ax + vx * tt), sm.y - (ay + vy * tt)) < rr) return false;
+    }
+  }
   /* crest masking: a hill between two low tanks blocks the shot */
   if (d > 260) {
     for (const f of [0.3, 0.45, 0.6, 0.75]) {
@@ -1094,6 +1160,7 @@ function lineOfSight(x1, y1, x2, y2, solid) {
 }
 /* --- hiding: still + in/beside cover = hidden from AI + aim assist --- */
 function coverAt(x, y) {
+  if (craterDist(x, y) < CRATER.r + 8) return null; /* the death pit hides nobody */
   /* a pit you are inside beats a wall you are merely near */
   for (let pass = 0; pass < 2; pass++) {
     for (let oi = 0; oi < OBSTACLES.length; oi++) {
@@ -1116,8 +1183,9 @@ function coverAt(x, y) {
 function updateHidden(ent, speed, now) {
   if (!ent) return false;
   const still = Math.abs(speed || 0) < 30;
-  ent.hidden = !!(still && !ent.dead && ent.hp > 0 &&
-    now - (ent.lastFiredAt || 0) > 2500 && coverAt(ent.x, ent.y));
+  ent.hidden = !!(ent.hp > 0 && !ent.dead &&
+    ((still && now - (ent.lastFiredAt || 0) > 2500 && coverAt(ent.x, ent.y)) ||
+     (typeof inSmoke === "function" && inSmoke(ent.x, ent.y) && now - (ent.lastFiredAt || 0) > 1200)));
   return ent.hidden;
 }
 function computeCoverSpots(map) {
@@ -1150,13 +1218,13 @@ function computeCoverSpots(map) {
   }
   /* pocket interiors */
   for (const p of map.pocketSpots) spots.push({ x: p[0], y: p[1] });
-  return spots;
+  return spots.filter((sp) => craterDist(sp.x, sp.y) > CRATER.r + 55);
 }
 function nearestCoverSpot(x, y, maxD) {
   let best = null, bestD = maxD || 760;
   for (const sp of COVER_SPOTS) {
     const d = dist2(x, y, sp.x, sp.y);
-    if (d < bestD && !pointBlocked(sp.x, sp.y, 22)) { bestD = d; best = sp; }
+    if (d < bestD && !pointBlocked(sp.x, sp.y, 22) && craterDist(sp.x, sp.y) > CRATER.r + 55) { bestD = d; best = sp; }
   }
   return best;
 }
@@ -1194,6 +1262,14 @@ function separateTanks(list) {
         a.x -= ux * overlap * (ma / tot); a.y -= uy * overlap * (ma / tot);
         b.x += ux * overlap * (mb / tot); b.y += uy * overlap * (mb / tot);
         moved = true;
+        /* ramming credit: whoever drives into the other owns a crater push */
+        if (iter === 0) {
+          const nowP = performance.now();
+          const aInto = (a.vx || 0) * ux + (a.vy || 0) * uy + (a.kx || 0) * ux + (a.ky || 0) * uy;
+          const bInto = -((b.vx || 0) * ux + (b.vy || 0) * uy + (b.kx || 0) * ux + (b.ky || 0) * uy);
+          if (aInto > 24 && aInto >= bInto) { b.lastPushBy = a.id || "player"; b.lastPushAt = nowP; }
+          else if (bInto > 24) { a.lastPushBy = b.id || "player"; a.lastPushAt = nowP; }
+        }
         /* kill only the closing speed; reversing / sliding stays free */
         for (const [e, sgn] of [[a, 1], [b, -1]]) {
           if (e.speed > 0) {
@@ -1308,6 +1384,9 @@ function aiCombatGoal(bot, target, targetD, goal, dt, allies) {
       }
     }
   }
+  moveGoal.reverse = reverse;
+  if (!bot.boss || craterDist(bot.x, bot.y) > CRATER.r + 90)
+    moveGoal = craterAvoidGoal(bot, moveGoal);
   moveGoal.reverse = reverse;
   return moveGoal;
 }

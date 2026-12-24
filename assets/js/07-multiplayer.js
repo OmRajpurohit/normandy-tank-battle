@@ -9,7 +9,7 @@
    - Teams (Red vs Blue, friendly fire off) or Free-for-all.
    - Solo modes never touch this; they work fully offline.
    ================================================================ */
-const MP_VERSION = 1;
+const MP_VERSION = 2; /* v2: crater/smoke-grenade/AP-X/track protocol */
 const MP_MAX_HUMANS = 8;
 const MP_MAX_TANKS = 12; // humans + AI cap; AI fill yields as humans join
 const MP_FFA_COLORS = ["#2e86c1","#c0392b","#27ae60","#e67e22","#8e44ad","#16a085","#d4ac0d","#d6336c","#5d8a2e","#7d6608","#1a5276","#922b21"];
@@ -21,7 +21,8 @@ const MP = {
   pingMs: null, lastPingAt: 0, status: "", statusKind: "",
   entities: [], viewEntities: [], viewMap: new Map(),
   snapPrev: null, snapCurr: null, snapPrevAt: 0, snapCurrAt: 0,
-  inputSeq: 0, lastInputSent: 0, lastSnapSent: 0, mineSeq: 0,
+  inputSeq: 0, lastInputSent: 0, lastSnapSent: 0, mineSeq: 0, smokeSeq: 0,
+  evSeq: 0, seenEv: new Set(), localCd: null, repairPulseUntil: 0,
   localInput: null, localTurret: 0, pred: null, prevFire: false,
   joining: false, creating: false, joinTimer: 0, createAttempts: 0,
   guestSeq: 0, tick: 0, weatherUntil: 0, eventAt: 0, endInfo: null,
@@ -769,6 +770,11 @@ function mpGuestOnData(msg) {
   }
 }
 function mpApplyEvent(ev) {
+  if (ev.evId != null) { /* dedupe: never apply a damage/kill event twice */
+    if (MP.seenEv.has(ev.evId)) return;
+    MP.seenEv.add(ev.evId);
+    if (MP.seenEv.size > 400) MP.seenEv = new Set([...MP.seenEv].slice(-200));
+  }
   const p = G.player;
   switch (ev.kind) {
     case "feed": say(ev.text); break;
@@ -776,7 +782,8 @@ function mpApplyEvent(ev) {
     case "hit":
       if (p) {
         p.shake = Math.min(10, p.shake + (REDUCED_MOTION ? 1.5 : 5));
-        floatText(p.x, p.y - 30, "-" + ev.dmg + (ev.crit ? " CRIT!" : ""), ev.crit ? "#ff8a5c" : "#ffd9a8");
+        floatText(p.x, p.y - 30, ev.special ? "🟣 AP-X -" + ev.dmg + " (50% HP)" :
+          "-" + ev.dmg + (ev.crit ? " CRIT!" : ""), ev.special ? "#d9c2ff" : ev.crit ? "#ff8a5c" : "#ffd9a8");
         if (ev.fromX != null) { G.hitDirAngle = Math.atan2(ev.fromY - p.y, ev.fromX - p.x); G.hitDirUntil = performance.now() + 1500; G.hitCrit = !!ev.crit; }
         G.dmgFlashUntil = performance.now() + 420;
       }
@@ -795,19 +802,37 @@ function mpApplyEvent(ev) {
       break;
     case "ko":
       if (p) {
-        explode(p.x, p.y, true, ev.mine ? { kind: "mine" } : undefined);
+        if (!ev.crater) explode(p.x, p.y, true, ev.mine ? { kind: "mine" } : undefined);
         if (ev.mine) { p.tossAt = performance.now(); p.tossDir = Math.random() < 0.5 ? -1 : 1; }
+        if (ev.crater) { p.falling = true; p.fallT = 0.85; p.deathCause = "crater"; sfx.craterFall(p.x, p.y); }
       }
-      killFeedPush(ev.mine ? "💣 MINE KILL — your tank was smashed" :
-        "☠ Your tank was knocked out", ev.mine);
+      killFeedPush(ev.crater ? "☠ CRATER KILL — you fell into the pit" :
+        ev.mine ? "💣 MINE KILL — your tank was smashed" :
+        "☠ Your tank was knocked out", ev.crater ? "crater" : ev.mine);
+      if (ev.crater) say("☠ Into the crater! Respawn in exactly 3.0s at a safe spawn.");
       rumbleKnockout();
       break;
     case "kill":
       G.hitMarkerUntil = performance.now() + 350; G.hitMarkerKill = true;
-      say(ev.mine ? "💣 MINE KILL — " + ev.victim + " smashed!" :
+      say(ev.crater ? "☠ CRATER KILL — " + ev.victim + " went into the pit!" :
+        ev.mine ? "💣 MINE KILL — " + ev.victim + " smashed!" :
+        ev.special ? "🟣 AP-X KILL — " + ev.victim + " knocked out!" :
         "💥 You knocked out " + ev.victim + "!");
-      onPlayerKill(ev.victim, { mine: !!ev.mine });
+      onPlayerKill(ev.victim, { mine: !!ev.mine, crater: !!ev.crater, special: !!ev.special });
       if (ev.mine) unlock("miner");
+      break;
+    case "track":
+      if (p) { sfx.trackBreak(p.x, p.y); floatText(p.x, p.y - 46, "⛓ TRACK DESTROYED", "#ffb45a", 17); }
+      say("⛓ Your track is destroyed — press R / X / REPAIR to repair (3.0s, standing still; a hit interrupts).");
+      rumbleHit(60, true);
+      break;
+    case "repairDone":
+      sfx.repairDone();
+      say("⛓ Tracks repaired — full mobility restored!");
+      break;
+    case "repairInterrupt":
+      sfx.repairInterrupt();
+      say("🔧 Track repair interrupted — press R / X / REPAIR to restart the 3.0s repair.");
       break;
     case "hitmarker":
       G.hitMarkerUntil = performance.now() + 350; G.hitMarkerKill = !!ev.kill;
@@ -864,7 +889,8 @@ window.addEventListener("beforeunload", () => {
 /* ---------- match setup (shared world reset) ---------- */
 function mpZeroInput() {
   return { throttle: 0, turn: 0, boost: false, joyX: 0, joyY: 0, joyActive: false,
-    chase: 0, turret: 0, fire: false, ammoType: "ap", mineSeq: 0, repair: false, squad: "attack" };
+    chase: 0, turret: 0, fire: false, ammoType: "ap", mineSeq: 0, repair: false, squad: "attack",
+    smokeSeq: 0, smokeAim: 0, smokeDist: 380, trackArmed: false };
 }
 function mpSanitizeInput(inp) {
   const z = mpZeroInput();
@@ -878,8 +904,12 @@ function mpSanitizeInput(inp) {
   z.chase = num(inp.chase, -20, 20);
   z.turret = num(inp.turret, -20, 20);
   z.fire = !!inp.fire;
-  z.ammoType = ["ap", "he", "smoke"].includes(inp.ammoType) ? inp.ammoType : "ap";
+  z.ammoType = ["ap", "he", "smoke", "special"].includes(inp.ammoType) ? inp.ammoType : "ap";
   z.mineSeq = Math.max(0, Math.floor(+inp.mineSeq || 0));
+  z.smokeSeq = Math.max(0, Math.floor(+inp.smokeSeq || 0));
+  z.smokeAim = num(inp.smokeAim, -20, 20);
+  z.smokeDist = num(inp.smokeDist, 170, 560);
+  z.trackArmed = !!inp.trackArmed;
   z.repair = !!inp.repair;
   z.squad = ["follow", "defend", "attack"].includes(inp.squad) ? inp.squad : "attack";
   return z;
@@ -893,7 +923,7 @@ function mpResetWorld() {
   G.obstacleHp = OBSTACLES.map((o) => OBSTACLE_HP[o.kind]);
   G.treeHp = TREES.map(() => TREE_HP);
   G.barrels = CURMAP.barrels.map((pt) => ({ x: pt[0], y: pt[1], hp: 30, dead: false }));
-  G.mines = []; G.smokes = []; G.artillery = []; G.supplyDrops = [];
+  G.mines = []; G.smokes = []; G.grenades = []; G.artillery = []; G.supplyDrops = [];
   G.shells = []; G.particles = []; G.floatTexts = []; G.trackMarks = [];
   G.scorch = []; G.flashes = []; G.shockwaves = []; G.hitDirUntil = 0; G.dmgFlashUntil = 0;
   G.ammo = Object.assign({}, AMMO_MAX); G.ammoType = "ap"; G.mineCount = 5;
@@ -916,7 +946,7 @@ function mpResetWorld() {
   MP.weatherUntil = now + 70000;
   MP.eventAt = now + 50000;
   MP.endAwarded = false; MP.endInfo = null; MP.rematchReqs = new Set();
-  MP.mineSeq = 0; MP.prevFire = false;
+  MP.mineSeq = 0; MP.smokeSeq = 0; MP.prevFire = false; MP.localCd = null; MP.seenEv = new Set();
   $("endNote").textContent = "";
 }
 function mpSpawnFor(team, slot, ffaIndex) {
@@ -931,7 +961,7 @@ function mpSpawnFor(team, slot, ffaIndex) {
 function mpMakeEntity(opts) {
   const def = tankById(opts.tankId);
   const sp = mpSpawnFor(opts.team, opts.slot || 0, opts.ffaIndex || 0);
-  const hull = Math.atan2(820 - sp.y, 1200 - sp.x);
+  const hull = Math.atan2(800 - sp.y, 1200 - sp.x);
   const maxHp = opts.isAI ? Math.round(def.hp * (MP_DIFFS[MP.settings.aiDiff] || MP_DIFFS.normal).hp) : def.hp;
   return mpInitEntityDrive({
     id: opts.id, name: opts.name, team: opts.team, color: opts.color, def,
@@ -948,7 +978,7 @@ function mpMakeEntity(opts) {
     carrying: false, eliminated: false, repairFloatAt: 0,
   });
 }
-function mpInitEntityDrive(e) { driveReset(e, e.x, e.y, e.hull); return e; }
+function mpInitEntityDrive(e) { tacInit(e); e.lastSmokeSeq = 0; driveReset(e, e.x, e.y, e.hull); return e; }
 function mpSerializeEntity(e, now) {
   const r2 = (v) => Math.round(v * 10) / 10;
   const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -962,6 +992,11 @@ function mpSerializeEntity(e, now) {
     reload: Math.round((e.reload || 0) * 100) / 100,
     protect: Math.max(0, Math.round(e.protectUntil - now)),
     kills: e.kills, deaths: e.deaths, hidden: !!e.hidden, healing: !!e.healOver,
+    trackBroken: !!e.trackBroken, trackSide: e.trackSide || 1,
+    repairing: !!e.repairing, repairT: Math.round((e.repairT || 0) * 100) / 100,
+    falling: !!e.falling, fallT: Math.round((e.fallT || 0) * 100) / 100,
+    deathCause: e.deathCause || null,
+    kx: Math.round(e.kx || 0), ky: Math.round(e.ky || 0),
   };
 }
 function mpEnterBattle() {
@@ -1126,9 +1161,13 @@ function mpViewEntityFrom(data, now) {
     kills: data.kills || 0, deaths: data.deaths || 0,
     personality: "tactical", scale: 1, boss: false, carrying: false, hidden: !!data.hidden,
     eliminated: false, shake: 0,
+    trackBroken: !!data.trackBroken, trackSide: data.trackSide || 1,
+    repairing: !!data.repairing, repairT: data.repairT || 0,
+    falling: !!data.falling, fallT: data.fallT || 0, deathCause: data.deathCause || null,
+    kx: data.kx || 0, ky: data.ky || 0,
   });
 }
-function mpInitViewDrive(v) { driveReset(v, v.x, v.y, v.hull); return v; }
+function mpInitViewDrive(v) { tacInit(v); driveReset(v, v.x, v.y, v.hull); return v; }
 function mpGuestStart(msg) {
   MP.endSoundPlayed = false;
   MP.myId = msg.yourId || MP.myId;
@@ -1194,11 +1233,17 @@ function mpGuestOnSnapshot(msg) {
     if (!prevMineKeys.has(key) && m.ownerId !== MP.myId && G.player &&
         dist2(m.x, m.y, G.player.x, G.player.y) < 560) sfx.mineArm(m.x, m.y);
   }
-  G.smokes = (msg.smokes || []).map((sm) => ({ x: sm[0], y: sm[1], r: sm[2], until: now + sm[3] }));
+  G.smokes = (msg.smokes || []).map((sm) => ({ x: sm[0], y: sm[1], r: sm[2],
+    until: now + sm[3], kind: sm[4] || "shell", born: now - (sm[5] || 0) }));
+  G.grenades = (msg.grenades || []).map((gr) => ({
+    sx: gr[0], sy: gr[1], tx: gr[2], ty: gr[3], t: gr[4], dur: gr[5],
+    x: gr[0], y: gr[1], z: 36, team: gr[6], ownerId: gr[7], visualOnly: true,
+  }));
   G.supplyDrops = (msg.drops || []).map((d) => ({ x: d[0], y: d[1] }));
   G.artillery = (msg.artillery || []).map((a) => ({ x: a[0], y: a[1], r: a[2], at: now + a[3] }));
   G.shells = (msg.shells || []).map((sh) => ({
-    x: sh[0], y: sh[1], vx: sh[2], vy: sh[3], ammo: sh[4], team: sh[5], ownerId: sh[6], life: 1,
+    x: sh[0], y: sh[1], vx: sh[2], vy: sh[3], ammo: sh[4], team: sh[5], ownerId: sh[6],
+    track: !!sh[7], life: 1,
   }));
   if (Array.isArray(msg.barrelsDead)) {
     msg.barrelsDead.forEach((dead, i) => { if (G.barrels[i]) G.barrels[i].dead = !!dead; });
@@ -1213,6 +1258,16 @@ function mpGuestOnSnapshot(msg) {
   if (msg.local) {
     G.ammo = Object.assign({}, AMMO_MAX, msg.local.ammo || {});
     G.mineCount = msg.local.mineCount != null ? msg.local.mineCount : G.mineCount;
+    MP.localCd = {
+      smokeCdRemain: msg.local.smokeCdRemain || 0,
+      specialCdRemain: msg.local.specialCdRemain || 0,
+      trackCdRemain: msg.local.trackCdRemain || 0,
+      mineCdRemain: msg.local.mineCdRemain || 0,
+      activeMines: msg.local.activeMines || 0,
+      at: now,
+    };
+    if (G.player && msg.local.trackArmed === false && MP.localCd.trackCdRemain > 0)
+      G.player.trackArmed = false; /* host consumed the armed track shot */
   }
   // authoritative local state + prediction correction
   const mine = (msg.entities || []).find((e) => e.id === MP.myId);
@@ -1226,6 +1281,11 @@ function mpGuestOnSnapshot(msg) {
     G.matchKills = mine.kills || 0;
     G.player.name = mine.name; G.player.team = mine.team; G.player.color = mine.color;
     G.player.hidden = !!mine.hidden;
+    G.player.trackBroken = !!mine.trackBroken; G.player.trackSide = mine.trackSide || 1;
+    G.player.repairing = !!mine.repairing; G.player.repairT = mine.repairT || 0;
+    G.player.falling = !!mine.falling; G.player.fallT = mine.fallT || 0;
+    G.player.deathCause = mine.deathCause || null;
+    G.player.kx = mine.kx || 0; G.player.ky = mine.ky || 0;
     if (mine.healing) {
       if (!G.player.healOver)
         G.player.healOver = { total: 1, done: 0, until: now + 400, tickAt: 0 };
@@ -1272,6 +1332,11 @@ function mpGuestInterpolate(now) {
     view.protectUntil = now + (data.protect || 0);
     view.kills = data.kills || 0; view.deaths = data.deaths || 0; view.hidden = !!data.hidden;
     view.vx = data.vx || 0; view.vy = data.vy || 0;
+    view.trackBroken = !!data.trackBroken; view.trackSide = data.trackSide || 1;
+    view.repairing = !!data.repairing; view.repairT = data.repairT || 0;
+    view.falling = !!data.falling; view.fallT = data.fallT || 0;
+    view.deathCause = data.deathCause || null;
+    view.kx = data.kx || 0; view.ky = data.ky || 0;
     if (data.id === MP.myId) {
       // local tank: predicted position, immediate turret
       if (MP.pred) {
@@ -1310,31 +1375,28 @@ function mpHostile(a, b) {
 }
 function mpEntityById(id) { return MP.entities.find((e) => e.id === id) || null; }
 function mpRespawnEntity(e) {
-  const slot = MP.settings.teams
-    ? Math.floor(Math.random() * 4)
-    : Math.floor(Math.random() * MP_FFA_SPAWNS.length);
-  let sp = mpSpawnFor(e.team, slot, slot);
-  if (!MP.settings.teams) {
-    // pick a spawn away from living enemies when possible
-    let best = sp, bestD = -1;
-    for (let i = 0; i < 6; i++) {
-      const cand = mpSpawnFor(e.team, 0, Math.floor(Math.random() * MP_FFA_SPAWNS.length));
-      const d = Math.min(...MP.entities.filter((o) => o.id !== e.id && !o.dead)
-        .map((o) => dist2(cand.x, cand.y, o.x, o.y)), 9999);
-      if (d > bestD) { bestD = d; best = cand; }
-    }
-    sp = best;
+  /* valid spawn farthest from living enemies; clearSpawn keeps it out of the crater */
+  let sp = null, bestD = -1;
+  const tries = MP.settings.teams ? 6 : 8;
+  for (let i = 0; i < tries; i++) {
+    const cand = MP.settings.teams
+      ? mpSpawnFor(e.team, i % 6, i)
+      : mpSpawnFor(e.team, 0, Math.floor(Math.random() * MP_FFA_SPAWNS.length));
+    const foes = MP.entities.filter((o) => o.id !== e.id && !o.dead && mpHostile(e, o));
+    const d = foes.length ? Math.min(...foes.map((o) => dist2(cand.x, cand.y, o.x, o.y))) : 9999;
+    if (d > bestD) { bestD = d; sp = cand; }
   }
   e.x = sp.x; e.y = sp.y;
-  e.hull = Math.atan2(820 - sp.y, 1200 - sp.x);
+  e.hull = Math.atan2(800 - sp.y, 1200 - sp.x);
   e.turret = e.hull;
   e.hp = e.maxHp; e.dead = false; e.speed = 0; e.reload = 0.6;
   e.healOver = null;
+  tacReset(e);
   driveReset(e, sp.x, sp.y, e.hull);
   e.protectUntil = performance.now() + 3000;
-  e.ammo = Object.assign({}, AMMO_MAX);
+  e.ammo = Object.assign({}, AMMO_MAX); /* AP-X restocked per life */
   e.mineCount = Math.max(e.mineCount, 3);
-  if (e.id === "host") { G.chaseAngle = e.hull; MP.localTurret = e.turret; say("Back in the fight! Spawn shield up for 3s."); }
+  if (e.id === "host") { G.chaseAngle = e.hull; MP.localTurret = e.turret; say("Back in the fight! Full HP + mobility, spawn shield up for 3s."); }
 }
 function mpCheckWin() {
   if (MP.phase !== "match") return;
@@ -1408,16 +1470,25 @@ function mpDamageEntity(victim, rawDmg, attackerId, crit, opts) {
   opts = opts || {};
   const now = performance.now();
   if (!victim || victim.dead || MP.phase !== "match") return false;
-  const instant = !!opts.instant; /* landmine: smashes at once, shield or not */
+  const crater = !!opts.crater;
+  const instant = !!opts.instant || crater; /* landmine / crater: smashes at once */
   if (!instant && now < victim.protectUntil) return false;
-  const dmg = instant ? victim.hp : Math.max(1, Math.min(320, Math.round(rawDmg)));
+  const dmg = instant ? victim.hp
+    : opts.special ? Math.floor(victim.hp / 2) /* AP-X: 50% of CURRENT HP */
+    : Math.max(1, Math.min(320, Math.round(rawDmg)));
   if (instant) {
-    victim.tossAt = now; victim.tossDir = Math.random() < 0.5 ? -1 : 1;
-    floatText(victim.x, victim.y - 44, "💣 MINE — INSTANT KO!", "#ff8a5c", 20);
+    if (!crater) { victim.tossAt = now; victim.tossDir = Math.random() < 0.5 ? -1 : 1; }
+    floatText(victim.x, victim.y - 44, crater ? "☠ CRATER!" : "💣 MINE — INSTANT KO!", "#ff8a5c", 20);
   }
+  const wasRepairing = victim.repairing;
+  interruptRepair(victim);
+  if (wasRepairing && victim.human && victim.id !== "host")
+    mpSendToPlayer(victim.id, { t: "ev", kind: "repairInterrupt", evId: ++MP.evSeq });
+  if (attackerId) { victim.lastHitBy = attackerId; victim.lastHitAt = now; }
   victim.hp -= dmg;
   victim.shake = Math.min(10, victim.shake + (REDUCED_MOTION ? 1.5 : 5));
-  floatText(victim.x, victim.y - 30, "-" + dmg + (crit ? " CRIT!" : ""), crit ? "#ff8a5c" : "#ffd9a8");
+  floatText(victim.x, victim.y - 30, opts.special ? "🟣 AP-X -" + dmg :
+    "-" + dmg + (crit ? " CRIT!" : ""), opts.special ? "#d9c2ff" : crit ? "#ff8a5c" : "#ffd9a8");
   const attacker = attackerId ? mpEntityById(attackerId) : null;
   if (victim.hp > 0) {
     if (victim.id === "host") {
@@ -1425,43 +1496,54 @@ function mpDamageEntity(victim, rawDmg, attackerId, crit, opts) {
       if (attacker) { G.hitDirAngle = Math.atan2(attacker.y - victim.y, attacker.x - victim.x); G.hitDirUntil = now + 1500; G.hitCrit = !!crit; }
       G.dmgFlashUntil = now + 420;
     }
-    else if (victim.human) mpSendToPlayer(victim.id, { t: "ev", kind: "hit", dmg, crit: !!crit,
+    else if (victim.human) mpSendToPlayer(victim.id, { t: "ev", kind: "hit", evId: ++MP.evSeq,
+      dmg, crit: !!crit, special: !!opts.special,
       fromX: attacker ? Math.round(attacker.x) : null, fromY: attacker ? Math.round(attacker.y) : null });
     if (opts.direct && attacker && attacker.human && attacker.id !== victim.id) {
       if (attacker.id === "host") { G.hitMarkerUntil = now + 350; G.hitMarkerKill = false; }
-      else mpSendToPlayer(attacker.id, { t: "ev", kind: "hitmarker", kill: false,
+      else mpSendToPlayer(attacker.id, { t: "ev", kind: "hitmarker", evId: ++MP.evSeq, kill: false,
         text: opts.markerText || null, x: victim.x, y: victim.y - 34,
         color: crit ? "#ff8a5c" : "#fff" });
     }
     return false;
   }
   victim.hp = 0; victim.dead = true; victim.respawnIn = 3; victim.deaths++;
-  explode(victim.x, victim.y, true, instant ? { kind: "mine" } : undefined);
+  victim.deathCause = crater ? "crater" : opts.instant ? "mine" : "shell";
+  if (!crater) explode(victim.x, victim.y, true, instant ? { kind: "mine" } : undefined);
   pingAt(victim.x, victim.y, instant ? "#ff5040" : "#ffd76a");
   dropKit(victim.x + 40, victim.y + 30);
-  if (victim.id === "host") { G.deaths++; rumbleKnockout(); }
-  else if (victim.human) mpSendToPlayer(victim.id, { t: "ev", kind: "ko", mine: instant });
+  if (victim.id === "host") {
+    G.deaths++; rumbleKnockout();
+    if (crater) say("☠ Into the crater! Respawn in exactly 3.0s at a safe spawn.");
+  }
+  else if (victim.human) mpSendToPlayer(victim.id, { t: "ev", kind: "ko", evId: ++MP.evSeq,
+    mine: !!opts.instant, crater });
   if (attacker && attacker.id !== victim.id) {
     attacker.kills++;
     if (MP.settings.teams && attacker.team !== victim.team) G.score[attacker.team]++;
     if (attacker.id === "host") {
       G.hitMarkerUntil = now + 350; G.hitMarkerKill = true;
-      onPlayerKill(victim.name, { mine: instant, x: victim.x, y: victim.y,
+      onPlayerKill(victim.name, { mine: !!opts.instant, crater, special: !!opts.special,
+        x: victim.x, y: victim.y,
         dist: dist2(attacker.x, attacker.y, victim.x, victim.y) });
-      if (instant) unlock("miner");
+      if (opts.instant) unlock("miner");
     } else if (attacker.human) {
-      mpSendToPlayer(attacker.id, { t: "ev", kind: "kill", victim: victim.name, mine: instant });
+      mpSendToPlayer(attacker.id, { t: "ev", kind: "kill", evId: ++MP.evSeq,
+        victim: victim.name, mine: !!opts.instant, crater, special: !!opts.special });
     }
   } else if (MP.settings.teams) {
     // environmental knockout: opposing team scores
     G.score[victim.team === "blue" ? "red" : "blue"]++;
   }
-  const feedText = instant
+  const feedText = crater
+    ? "☠ CRATER KILL — " + victim.name + " fell into the pit" +
+      (attacker && attacker.id !== victim.id ? " (shoved by " + attacker.name + ")!" : "!")
+    : opts.instant
     ? "💣 MINE KILL — " + victim.name + " was smashed" +
       (attacker && attacker.id !== victim.id ? " by " + attacker.name + "'s mine!" : "!")
     : "💥 " + (attacker && attacker.id !== victim.id ? attacker.name + " knocked out " : "") +
       victim.name + (crit ? " with a rear critical!" : attacker ? "!" : " was knocked out!");
-  killFeedPush(feedText, instant);
+  killFeedPush(feedText, crater ? "crater" : opts.instant);
   mpFeed(feedText);
   mpCheckWin();
   return true;
@@ -1474,6 +1556,7 @@ function mpAreaDamage(x, y, radius, dmg, attackerId, environmental) {
     if (d >= radius) continue;
     if (!environmental && attacker && !mpHostile(attacker, e)) continue;
     if (!environmental && !attacker && e.id === attackerId) continue;
+    applyKnockback(e, x, y, 260 * (1 - d / radius) + 50, attackerId);
     mpDamageEntity(e, dmg * (1 - d / (radius * 1.6)), attackerId, false);
   }
   for (const st of G.structures) {
@@ -1503,9 +1586,10 @@ function mpExplodeBarrel(barrel, attackerId) {
 function mpShellImpact(sh, x, y) {
   if (sh.ammo === "smoke") { explode(x, y, false, { kind: "dirt" }); sfx.smokeHiss(x, y); }
   else if (sh.ammo === "he") explode(x, y, true);
+  else if (sh.ammo === "special") explode(x, y, true, { kind: "special" });
   else explode(x, y, false, { kind: "dirt" });
   if (sh.ammo === "smoke") {
-    G.smokes.push({ x, y, until: performance.now() + 12000, r: 120 });
+    G.smokes.push({ x, y, until: performance.now() + 12000, r: 120, kind: "shell" });
     if (sh.ownerId === "host") say("💨 Smoke deployed — enemy vision blocked there.");
   } else if (sh.ammo === "he") {
     mpAreaDamage(x, y, 95, sh.damage * 0.55, sh.ownerId, false);
@@ -1524,7 +1608,7 @@ function mpUpdateShells(dt) {
         sh.x >= st.x && sh.x <= st.x + st.w && sh.y >= st.y && sh.y <= st.y + st.h);
       if (stHit) {
         if (sh.ammo !== "smoke") {
-          const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "ap" ? 0.6 : 0;
+          const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "special" ? 1.1 : sh.ammo === "ap" ? 0.6 : 0;
           damageStructure(stHit, sh.damage * mult, sh.ownerId === "host", sh.team);
           if (sh.ownerId === "host") { G.hitMarkerUntil = now + 300; G.hitMarkerKill = false; }
         }
@@ -1537,7 +1621,7 @@ function mpUpdateShells(dt) {
         if (!SOLID_KINDS.has(o.kind)) continue;
         if (sh.x >= o.x && sh.x <= o.x + o.w && sh.y >= o.y && sh.y <= o.y + o.h) {
           if (sh.ammo !== "smoke") {
-            const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "ap" ? 0.6 : 0;
+            const mult = sh.ammo === "he" ? 1.9 : sh.ammo === "special" ? 1.1 : sh.ammo === "ap" ? 0.6 : 0;
             const wasDestroyed = G.destroyedObstacles.has(oi);
             damageObstacle(oi, sh.damage * mult * (o.kind === "hedge" || o.kind === "haystack" ? 0.9 : 1), sh.ownerId === "host", { attackerId: sh.ownerId });
             if (!wasDestroyed && G.destroyedObstacles.has(oi) && shooter && shooter.human && shooter.id !== "host") {
@@ -1552,7 +1636,7 @@ function mpUpdateShells(dt) {
         if (G.destroyedTrees.has(ti)) continue;
         const tr = TREES[ti];
         if (dist2(sh.x, sh.y, tr.x, tr.y) < tr.r * 0.8) {
-          if (sh.ammo !== "smoke") damageTree(ti, sh.damage * (sh.ammo === "he" ? 1.6 : 0.8), sh.ownerId === "host");
+          if (sh.ammo !== "smoke") damageTree(ti, sh.damage * (sh.ammo === "he" ? 1.6 : sh.ammo === "special" ? 0.9 : 0.8), sh.ownerId === "host");
           mpShellImpact(sh, sh.x, sh.y); dead = true; break;
         }
       }
@@ -1579,20 +1663,45 @@ function mpUpdateShells(dt) {
           if (now < e.protectUntil) { mpShellImpact(sh, sh.x, sh.y); dead = true; break; }
           if (sh.ammo !== "smoke") {
             const dir = dirMult(e.hull, e.x, e.y, sh.fromX, sh.fromY);
-            let dmg = effDamage(sh.damage * dir.mult * hullDownFactor(e.x, e.y, sh.fromX, sh.fromY), e.def.armor);
-            if (sh.ammo === "ap") dmg *= 1.08;
-            const killed = mpDamageEntity(e, dmg, sh.ownerId, dir.zone === "rear", {
-              direct: true,
-              markerText: "-" + Math.round(dmg) + (dir.zone === "rear" ? " REAR CRIT!" : ""),
-            });
+            const tz = trackZone(e, sh.x, sh.y);
+            let dmg, killed;
+            if (sh.ammo === "special") {
+              dmg = Math.floor(e.hp / 2);
+              applyKnockback(e, sh.fromX, sh.fromY, 240, sh.ownerId);
+              killed = mpDamageEntity(e, dmg, sh.ownerId, false, {
+                direct: true, special: true, track: sh.track,
+                markerText: "🟣 -" + dmg + " AP-X (50% HP)",
+              });
+            } else {
+              dmg = effDamage(sh.damage * (sh.track ? 0.55 : 1) * dir.mult *
+                hullDownFactor(e.x, e.y, sh.fromX, sh.fromY), e.def.armor);
+              if (sh.ammo === "ap") dmg *= 1.08;
+              applyKnockback(e, sh.fromX, sh.fromY, sh.track ? 90 : sh.ammo === "ap" ? 70 : 40, sh.ownerId);
+              killed = mpDamageEntity(e, dmg, sh.ownerId, dir.zone === "rear", {
+                direct: true, track: sh.track,
+                markerText: "-" + Math.round(dmg) + (dir.zone === "rear" ? " REAR CRIT!" : ""),
+              });
+            }
+            if (!killed && e.hp > 0 &&
+                ((sh.track && (tz.zone || Math.random() < 0.35)) ||
+                 (!sh.track && tz.zone && Math.random() < 0.12))) {
+              if (breakTrack(e, tz.side, sh.ownerId === "host")) {
+                if (e.human && e.id !== "host")
+                  mpSendToPlayer(e.id, { t: "ev", kind: "track", evId: ++MP.evSeq });
+                if (shooter && shooter.human && shooter.id !== "host")
+                  mpSendToPlayer(shooter.id, { t: "ev", kind: "hitmarker", evId: ++MP.evSeq,
+                    kill: false, text: "⛓ TRACK DESTROYED", x: e.x, y: e.y - 46, color: "#ffb45a" });
+              }
+            }
             if (sh.ownerId === "host") {
               G.hitMarkerUntil = now + 350; G.hitMarkerKill = killed;
-              floatText(e.x, e.y - 34, "-" + Math.round(dmg) + (dir.zone === "rear" ? " REAR CRIT!" : ""),
-                dir.zone === "rear" ? "#ff8a5c" : "#fff");
-              if (dir.zone === "rear") {
+              floatText(e.x, e.y - 34, sh.ammo === "special" ? "🟣 -" + dmg + " AP-X (50% HP)" :
+                "-" + Math.round(dmg) + (dir.zone === "rear" ? " REAR CRIT!" : ""),
+                sh.ammo === "special" ? "#d9c2ff" : dir.zone === "rear" ? "#ff8a5c" : "#fff");
+              if (dir.zone === "rear" && sh.ammo !== "special") {
                 G.rearCrits++;
                 if (G.rearCrits >= 3) unlock("rear-gunner");
-              } else if (dir.zone === "front") {
+              } else if (dir.zone === "front" && sh.ammo !== "special") {
                 floatText(e.x, e.y - 52, "front armour", "#c9c9c9");
               }
             }
@@ -1614,6 +1723,8 @@ function mpAiInput(bot, dt, now) {
   const inp = mpZeroInput();
   inp.ammoType = bot.ammoType || "ap";
   inp.mineSeq = bot.lastMineSeq;
+  inp.smokeSeq = bot.lastSmokeSeq || 0;
+  inp.repair = !!(bot.trackBroken && now > bot.trackBrokenAt + 1200);
   const detectRange = (G.weather === "sandstorm" ? 520 : G.weather === "fog" ? 620 : G.weather === "rain" ? 900 : G.weather === "dust" ? 820 : 1150)
     + Math.max(0, elevationAt(bot.x, bot.y)) * 9;
   let target = null, targetD = Infinity;
@@ -1648,7 +1759,7 @@ function mpAiInput(bot, dt, now) {
         ? { x: (bot.x + foeBase.x) / 2, y: (bot.y + foeBase.y) / 2 }
         : { x: foeBase.x + Math.cos(bot.seed * 8) * 260, y: foeBase.y + Math.sin(bot.seed * 8) * 200 };
     } else {
-      goal = { x: 1200 + Math.cos(bot.seed * 7 + now / 30000) * 620, y: 820 + Math.sin(bot.seed * 5 + now / 30000) * 420 };
+      goal = { x: 1200 + Math.cos(bot.seed * 7 + now / 30000) * 620, y: 800 + Math.sin(bot.seed * 5 + now / 30000) * 420 };
     }
   }
   let moveGoal = aiCombatGoal(bot, target, targetD, goal, dt, MP.entities);
@@ -1658,8 +1769,10 @@ function mpAiInput(bot, dt, now) {
     if (spot && dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) > 60) moveGoal = spot;
   }
   let want = Math.atan2(moveGoal.y - bot.y, moveGoal.x - bot.x);
-  const probeBlocked = (ang, dist) =>
-    pointBlocked(bot.x + Math.cos(ang) * dist, bot.y + Math.sin(ang) * dist, 20);
+  const probeBlocked = (ang, dist) => {
+    const px = bot.x + Math.cos(ang) * dist, py = bot.y + Math.sin(ang) * dist;
+    return pointBlocked(px, py, 20) || craterProbeBlocked(bot, px, py);
+  };
   let blocked = probeBlocked(want, 84) || probeBlocked(want, 48);
   for (const m of G.mines) {
     const hostileMine = MP.settings.teams ? m.team !== bot.team : m.ownerId !== bot.id;
@@ -1668,6 +1781,7 @@ function mpAiInput(bot, dt, now) {
       blocked = false;
     }
   }
+  if (craterProbeBlocked(bot, bot.x + Math.cos(want) * 84, bot.y + Math.sin(want) * 84)) blocked = true;
   if (blocked) {
     let bestOff = null, bestScore = 1e9;
     for (const off of [0.5, -0.5, 0.95, -0.95, 1.45, -1.45]) {
@@ -1684,7 +1798,8 @@ function mpAiInput(bot, dt, now) {
   const atGoal = dist2(bot.x, bot.y, moveGoal.x, moveGoal.y) < 46;
   inp.throttle = atGoal ? 0 : clamp(0.2 + Math.cos(diff) * 0.95, 0, 1);
   if (blocked) inp.throttle = Math.min(inp.throttle, 0.42);
-  if (bot._escapeT > 0) {
+  if (bot.trackBroken || bot.repairing) { inp.throttle = 0; inp.turn = 0; }
+  else if (bot._escapeT > 0) {
     bot._escapeT -= dt;
     inp.throttle = -0.85;
     inp.turn = bot._escapeDir || 1;
@@ -1704,8 +1819,18 @@ function mpAiInput(bot, dt, now) {
     const aligned = Math.abs(angleDiff(bot.turret, Math.atan2(target.y - bot.y, target.x - bot.x))) < 0.09;
     inp.fire = bot.reload <= 0 && targetD < range && aligned &&
       lineOfSight(bot.x, bot.y, target.x, target.y, false) && !inSmoke(bot.x, bot.y);
-    inp.ammoType = bot.hp < bot.maxHp * 0.3 && Math.random() < 0.02 ? "smoke"
+    inp.ammoType = target.hp > 420 && bot.ammo.special > 0 && now >= bot.specialCdUntil &&
+        Math.random() < 0.06 ? "special"
+      : bot.hp < bot.maxHp * 0.3 && Math.random() < 0.02 ? "smoke"
       : Math.random() < 0.01 ? "he" : "ap";
+    inp.trackArmed = inp.ammoType !== "smoke" && targetD < 540 &&
+      now >= bot.trackCdUntil && Math.random() < 0.08;
+    if (bot.hp < bot.maxHp * 0.38 && targetD < 540 && now >= bot.smokeCdUntil &&
+        Math.random() < dt * 0.6) {
+      inp.smokeSeq = (bot.lastSmokeSeq || 0) + 1;
+      inp.smokeAim = Math.atan2(target.y - bot.y, target.x - bot.x);
+      inp.smokeDist = clamp(targetD / 2, 170, 560);
+    }
     bot.mineCooldown -= dt;
     if (bot.mineCooldown <= 0 && targetD < 620 &&
         (bot.personality === "tactical" || bot.personality === "defensive" || bot.personality === "recon")) {
@@ -1719,6 +1844,7 @@ function mpAiInput(bot, dt, now) {
 }
 function mpStepEntity(e, dt, now) {
   if (e.dead) {
+    if (e.falling) { e.fallT -= dt; if (e.fallT <= 0) e.falling = false; }
     if (MP.phase === "match") {
       e.respawnIn -= dt;
       if (e.respawnIn <= 0) mpRespawnEntity(e);
@@ -1730,23 +1856,38 @@ function mpStepEntity(e, dt, now) {
   if (e.isAI) inp = mpAiInput(e, dt, now);
   else if (e.id !== "host" && now - e.lastInputAt > 1500) inp = mpZeroInput();
   e.ammoType = inp.ammoType || "ap";
-  const repairing = !!inp.repair && e.hp < e.maxHp;
+  /* track repair: broken tracks take priority over slow HP repair.
+     Humans start on the R/X/REPAIR edge; AI starts after a 1.2s delay. */
+  if (e.trackBroken && !e.repairing &&
+      ((inp.repair && !e._prevRepairInp) ||
+       (e.isAI && now > e.trackBrokenAt + 1200))) {
+    startTrackRepair(e, e.id === "host");
+  }
+  e._prevRepairInp = !!inp.repair;
+  if (tickTrackRepair(e, dt, now, e.id === "host") && e.human && e.id !== "host")
+    mpSendToPlayer(e.id, { t: "ev", kind: "repairDone", evId: ++MP.evSeq });
+  const driveIntent = Math.abs(inp.throttle || 0) > 0.18 || Math.abs(inp.turn || 0) > 0.18 ||
+    (inp.joyActive && Math.hypot(inp.joyX, inp.joyY) > 0.12);
+  if (e.repairing && driveIntent && !e.isAI) interruptRepair(e);
+  const repairing = !!inp.repair && !e.trackBroken && e.hp < e.maxHp;
+  const immobilized = e.trackBroken || e.repairing;
   const boost = (inp.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1)
     * terrainFactor(e.x, e.y) * slopeFactor(e.x, e.y, e.hull);
   const prevX = e.x, prevY = e.y;
   if (inp.joyActive && Math.hypot(inp.joyX, inp.joyY) > 0.12) {
     const want = (inp.chase || 0) + Math.atan2(inp.joyX, -inp.joyY);
-    driveStep(e, e.def, dt, { boost, joyWant: want, joyMag: Math.min(1, Math.hypot(inp.joyX, inp.joyY)) });
+    driveStep(e, e.def, dt, { boost, joyWant: want,
+      joyMag: immobilized ? 0 : Math.min(1, Math.hypot(inp.joyX, inp.joyY)) });
   } else {
     driveStep(e, e.def, dt, {
       boost, speedScale: e.isAI ? 0.84 : 1,
-      throttle: clamp(inp.throttle || 0, -1, 1),
-      turn: clamp(inp.turn || 0, -1, 1),
+      throttle: immobilized ? 0 : clamp(inp.throttle || 0, -1, 1),
+      turn: immobilized ? 0 : clamp(inp.turn || 0, -1, 1),
       turnMode: inp.aiDrive ? "hull" : "steer",
     });
   }
   driveCollide(e, dt, prevX, prevY); /* tank-tank separation after all entities step */
-  if (e.isAI && !(e._escapeT > 0) && Math.abs(e.throttle || 0) > 0.35 && Math.abs(e.speed) > 34 &&
+  if (e.isAI && !e.trackBroken && !(e._escapeT > 0) && Math.abs(e.throttle || 0) > 0.35 && Math.abs(e.speed) > 34 &&
       Math.hypot(e.x - prevX, e.y - prevY) < Math.abs(e.speed) * dt * 0.22) {
     e._stuckFor = (e._stuckFor || 0) + dt;
     if (e._stuckFor > 0.9) { e._escapeT = 0.85; e._escapeDir = e.strafe || 1; e._stuckFor = 0; }
@@ -1766,19 +1907,45 @@ function mpStepEntity(e, dt, now) {
       floatText(e.x, e.y - 34, "🔧 repairing…", "#b7dd8f");
     }
   }
-  // mine deployment (edge via sequence)
+  // smoke grenade (edge via sequence; host validates cooldown)
+  if ((inp.smokeSeq || 0) > (e.lastSmokeSeq || 0)) {
+    e.lastSmokeSeq = inp.smokeSeq;
+    if (now >= e.smokeCdUntil && MP.phase === "match") {
+      e.smokeCdUntil = now + TAC.smokeCd;
+      throwSmokeGrenade(e, inp.smokeAim != null ? inp.smokeAim : e.turret,
+        inp.smokeDist || 380, e.team, e.id);
+      if (e.id === "host") say("💨 Smoke grenade away — thick cloud for ~7.5s blocks sight, lock and spotting.");
+    } else if (e.human && e.id !== "host") {
+      mpSendToPlayer(e.id, { t: "ev", kind: "feed", evId: ++MP.evSeq,
+        text: "💨 Smoke grenade recharging — " + Math.max(0, (e.smokeCdUntil - now) / 1000).toFixed(1) + "s." });
+    }
+  }
+  // mine deployment (edge via sequence; host validates cooldown + active limit)
   if ((inp.mineSeq || 0) > e.lastMineSeq) {
     e.lastMineSeq = inp.mineSeq;
-    if (e.mineCount > 0) {
+    if (e.mineCount > 0 && now < e.mineCdUntil) {
+      const text = "💣 Mine planter cooling down — " + ((e.mineCdUntil - now) / 1000).toFixed(1) + "s.";
+      if (e.id === "host") say(text);
+      else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed", evId: ++MP.evSeq, text });
+    } else if (e.mineCount > 0 && activeMinesOf(e.id) >= TAC.mineActive) {
+      const text = "💣 Max " + TAC.mineActive + " mines planted at once — one must detonate first.";
+      if (e.id === "host") say(text);
+      else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed", evId: ++MP.evSeq, text });
+    } else if (e.mineCount > 0) {
       const mSpot = mineDeploySpot(e);
       if (!mineSpotAllowed(mSpot.x, mSpot.y)) {
         if (e.id === "host") say("🚫 Too close to a spawn point — mines can't be planted there.");
         else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed",
           text: "🚫 Too close to a spawn point — mines can't be planted there." });
+      } else if (craterDist(mSpot.x, mSpot.y) < CRATER.killR - 4) {
+        if (e.id === "host") say("🚫 That would drop straight into the crater.");
+        else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed", evId: ++MP.evSeq,
+          text: "🚫 That would drop straight into the crater." });
       } else {
       e.mineCount--;
+      e.mineCdUntil = now + TAC.mineCd;
       deployMine(mSpot.x, mSpot.y, e.team, e.id);
-      if (e.id === "host") say("💣 Landmine deployed (" + e.mineCount + " left) — arming… it smashes any enemy tank that drives over it.");
+      if (e.id === "host") say("💣 Landmine deployed (" + e.mineCount + " left, " + activeMinesOf(e.id) + "/" + TAC.mineActive + " planted) — arming… it smashes any enemy tank that drives over it and blasts nearby tanks back.");
       else if (G.player && dist2(e.x, e.y, G.player.x, G.player.y) < 560) sfx.mineArm(e.x, e.y);
       }
     } else if (e.id === "host") {
@@ -1798,33 +1965,45 @@ function mpStepEntity(e, dt, now) {
         else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "ammo", ammoType: fallback, text });
       } else {
         e.reload = 0.6;
-        if (e.isAI) e.ammo = Object.assign({}, AMMO_MAX);
+        if (e.isAI) { const sp = e.ammo.special; e.ammo = Object.assign({}, AMMO_MAX); e.ammo.special = sp; }
         else if (e.id === "host") say("Out of ammunition! Find a supply drop or repair kit to resupply.");
         else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed", text: "Out of ammunition! Find a supply drop or repair kit to resupply." });
       }
     }
-    if (e.ammo[e.ammoType] > 0) {
+    if (e.ammoType === "special" && now < e.specialCdUntil && e.ammo.special > 0) {
+      e.reload = 0.35;
+      if (e.id === "host" && now > (e._specialMsgAt || 0)) {
+        e._specialMsgAt = now + 1600;
+        say("🟣 AP-X recharging — " + ((e.specialCdUntil - now) / 1000).toFixed(1) + "s between special shots.");
+      }
+    } else if (e.ammo[e.ammoType] > 0) {
+      const firedAmmo = e.ammoType;
+      const firedTrack = !!inp.trackArmed && firedAmmo !== "smoke" && now >= e.trackCdUntil;
       e.ammo[e.ammoType]--;
       e.reload = RELOAD_SECONDS;
       e.protectUntil = 0;
       e.lastFiredAt = now; e.hidden = false;
+      if (firedTrack) { e.trackArmed = false; e.trackCdUntil = now + TAC.trackCd; }
+      if (firedAmmo === "special") e.specialCdUntil = now + TAC.specialCd;
       const tipX = e.x + Math.cos(e.turret) * (e.def.barrel + 16);
       const tipY = e.y + Math.sin(e.turret) * (e.def.barrel + 16);
-      const dmgMult = e.ammoType === "ap" ? 1.12 : e.ammoType === "he" ? 0.85 : 0;
+      const dmgMult = firedAmmo === "ap" ? 1.12 : firedAmmo === "he" ? 0.85 :
+        firedAmmo === "special" ? 1.5 : 0;
       const diffMult = e.isAI ? G.DIFF.dmg : 1;
+      const shellSpeed = e.def.shellSpeed * (firedAmmo === "special" ? 1.18 : 1);
       G.shells.push({
         x: tipX, y: tipY,
-        vx: Math.cos(e.turret) * e.def.shellSpeed, vy: Math.sin(e.turret) * e.def.shellSpeed,
+        vx: Math.cos(e.turret) * shellSpeed, vy: Math.sin(e.turret) * shellSpeed,
         team: e.team, damage: e.def.damage * dmgMult * diffMult,
         owner: e.human ? "player" : "bot", ownerId: e.id, life: 1.8,
-        ammo: e.ammoType, fromX: e.x, fromY: e.y, z: eyeZ(e.x, e.y),
+        ammo: firedAmmo, track: firedTrack, fromX: e.x, fromY: e.y, z: eyeZ(e.x, e.y),
       });
       e.shake = Math.min(8, e.shake + (REDUCED_MOTION ? 0.8 : 3));
       e.recoilAt = performance.now();
-      muzzleFlash(tipX, tipY, e.turret, 1);
-      sfx.shoot(e.x, e.y, e.def.damage, e.id === "host");
-      mpBroadcast({ t: "ev", kind: "shot", x: Math.round(tipX), y: Math.round(tipY),
-        angle: e.turret, cal: e.def.damage, ownerId: e.id });
+      muzzleFlash(tipX, tipY, e.turret, firedAmmo === "special" ? 1.5 : 1);
+      sfx.shoot(e.x, e.y, firedAmmo === "special" ? 230 : e.def.damage, e.id === "host");
+      mpBroadcast({ t: "ev", kind: "shot", evId: ++MP.evSeq, x: Math.round(tipX), y: Math.round(tipY),
+        angle: e.turret, cal: firedAmmo === "special" ? 230 : e.def.damage, ownerId: e.id });
       if (e.id === "host") rumbleFire();
     }
   }
@@ -1851,7 +2030,7 @@ function mpStepEntity(e, dt, now) {
     const d = G.supplyDrops[i];
     if (dist2(e.x, e.y, d.x, d.y) < 52) {
       G.supplyDrops.splice(i, 1);
-      e.ammo = Object.assign({}, AMMO_MAX);
+      { const sp = e.ammo.special; e.ammo = Object.assign({}, AMMO_MAX); e.ammo.special = sp; }
       e.mineCount = 5;
       dropKit(e.x + 70, e.y + 40);
       if (e.id === "host") { say("📦 Supply drop collected — ammo and mines full."); sfx.resupply(); }
@@ -1906,7 +2085,7 @@ function mpWorldEvents(dt, now) {
     const m = G.mines[i];
     if (now < (m.armAt || m.at + MINE_ARM_MS)) continue;
     const owner = m.ownerId ? mpEntityById(m.ownerId) : null;
-    let triggered = false;
+    let triggered = false, mineVictim = null;
     for (const e of MP.entities) {
       if (e.dead || e.id === m.ownerId) continue;
       if (MP.settings.teams && e.team === m.team) continue;
@@ -1916,12 +2095,17 @@ function mpWorldEvents(dt, now) {
         if (e.id === "host") say("💣 You drove over a landmine — smashed instantly!");
         else if (e.human) mpSendToPlayer(e.id, { t: "ev", kind: "feed",
           text: "💣 You drove over a landmine — smashed instantly!" });
-        triggered = true;
+        triggered = true; mineVictim = e;
         break;
       }
     }
     if (triggered) {
       G.mines.splice(i, 1);
+      for (const e of MP.entities) { /* blast shoves nearby tanks (crater!) */
+        if (e === mineVictim || e.dead) continue;
+        const d = dist2(e.x, e.y, m.x, m.y);
+        if (d < 155) applyKnockback(e, m.x, m.y, 310 * (1 - d / 155) + 60, m.ownerId);
+      }
       explode(m.x, m.y, true, { kind: "mine" });
       for (let j = 0; j < 16; j++) {
         const a = Math.random() * Math.PI * 2, sp = 30 + Math.random() * 90;
@@ -1934,7 +2118,21 @@ function mpWorldEvents(dt, now) {
     void owner;
   }
   processKitRespawns(now);
+  updateGrenades(dt, now);
   G.smokes = G.smokes.filter((sm) => sm.until > now);
+}
+function mpCraterCheck(now) {
+  if (MP.phase !== "match") return;
+  for (const e of MP.entities.slice()) {
+    if (e.dead || e.hp <= 0 || e.falling) continue;
+    if (!inCraterKill(e.x, e.y)) continue;
+    const creditId = craterCredit(e, now);
+    e.falling = true; e.fallT = 0.85;
+    sfx.craterFall(e.x, e.y);
+    explode(e.x, e.y, false, { kind: "dirt" });
+    mpDamageEntity(e, e.hp, creditId, false, { crater: true });
+    e.respawnIn = TAC.respawnSecs;
+  }
 }
 function mpHostStep(dt, now) {
   if (MP.phase === "match") {
@@ -1942,6 +2140,7 @@ function mpHostStep(dt, now) {
     for (const e of MP.entities.slice()) mpStepEntity(e, dt, now);
     separateTanks(MP.entities);
     mpUpdateShells(dt);
+    mpCraterCheck(now);
   } else if (MP.phase === "ended") {
     mpUpdateShells(dt);
   }
@@ -1962,12 +2161,16 @@ function mpBroadcastSnapshot(now) {
   const base = {
     t: "snap", tick: ++MP.tick,
     entities: MP.entities.map((e) => mpSerializeEntity(e, now)),
-    shells: G.shells.map((sh) => [r2(sh.x), r2(sh.y), Math.round(sh.vx), Math.round(sh.vy), sh.ammo, sh.team, sh.ownerId]),
+    shells: G.shells.map((sh) => [r2(sh.x), r2(sh.y), Math.round(sh.vx), Math.round(sh.vy), sh.ammo, sh.team, sh.ownerId, sh.track ? 1 : 0]),
+    grenades: G.grenades.map((gr) => [r2(gr.sx), r2(gr.sy), r2(gr.tx), r2(gr.ty),
+      Math.round(gr.t * 100) / 100, gr.dur, gr.team, gr.ownerId]),
     kits: G.kits.map((k) => [Math.round(k.x), Math.round(k.y), Math.max(0, Math.round(now - (k.at || now)))]),
     kitRespawns: (G.kitRespawns || []).map((r) => [Math.round(r.x), Math.round(r.y), Math.max(0, Math.round(r.at - now))]),
     mines: G.mines.map((m) => [Math.round(m.x), Math.round(m.y), m.team, m.ownerId,
       Math.max(0, Math.round((m.armAt || now) - now)), Math.round((m.seed || 0) * 100) / 100]),
-    smokes: G.smokes.map((sm) => [Math.round(sm.x), Math.round(sm.y), sm.r, Math.max(0, Math.round(sm.until - now))]),
+    smokes: G.smokes.map((sm) => [Math.round(sm.x), Math.round(sm.y), sm.r,
+      Math.max(0, Math.round(sm.until - now)), sm.kind || "shell",
+      Math.max(0, Math.round(now - (sm.born || now)))]),
     drops: G.supplyDrops.map((d) => [Math.round(d.x), Math.round(d.y)]),
     artillery: G.artillery.map((a) => [Math.round(a.x), Math.round(a.y), a.r, Math.max(0, Math.round(a.at - now))]),
     barrelsDead: G.barrels.map((b) => !!b.dead),
@@ -1983,13 +2186,46 @@ function mpBroadcastSnapshot(now) {
   for (const [playerId, conn] of MP.conns) {
     const ent = mpEntityById(playerId);
     const msg = Object.assign({}, base, {
-      local: ent ? { ammo: Object.assign({}, ent.ammo), mineCount: ent.mineCount } : null,
+      local: ent ? { ammo: Object.assign({}, ent.ammo), mineCount: ent.mineCount,
+        smokeCdRemain: Math.max(0, Math.round(ent.smokeCdUntil - now)),
+        specialCdRemain: Math.max(0, Math.round(ent.specialCdUntil - now)),
+        trackCdRemain: Math.max(0, Math.round(ent.trackCdUntil - now)),
+        mineCdRemain: Math.max(0, Math.round(ent.mineCdUntil - now)),
+        activeMines: activeMinesOf(ent.id),
+        trackArmed: !!ent.trackArmed } : null,
     });
     mpSend(conn, msg);
   }
 }
 
 /* ---------- local input (identical for host + guests) ---------- */
+function mpRequestSmoke() {
+  if (!G.player || G.player.dead || G.endState) return;
+  const tac = localTactical(performance.now());
+  if (tac.smokeCd > 0) {
+    say("💨 Smoke grenade recharging — " + (tac.smokeCd / 1000).toFixed(1) + "s."); return;
+  }
+  MP.smokeSeq++;
+  say("💨 Smoke grenade away — thick cloud for ~7.5s blocks sight, lock and spotting.");
+  if (MP.role === "guest" && MP.hostConn) {
+    mpSend(MP.hostConn, { t: "input", input: Object.assign({}, MP.localInput || mpZeroInput(),
+      { smokeSeq: MP.smokeSeq, smokeAim: MP.localTurret, smokeDist: G.aimDist }) });
+  }
+}
+function mpRequestRepair() {
+  const p = G.player;
+  if (!p || p.dead || G.endState) return;
+  if (!p.trackBroken) return;
+  MP.repairPulseUntil = performance.now() + 600;
+  if (MP.role === "host") {
+    const me = mpEntityById("host");
+    if (me) startTrackRepair(me, true);
+  } else if (MP.hostConn) {
+    mpSend(MP.hostConn, { t: "input", input: Object.assign({}, MP.localInput || mpZeroInput(),
+      { repair: true }) });
+    say("🔧 Repairing tracks… stay still for 3.0s (driving or taking a hit interrupts).");
+  }
+}
 function mpRequestMine() {
   if (!G.player || G.player.dead || G.endState) return;
   if (G.mineCount <= 0) { say("No landmines left — resupply from a drop or repair kit."); return; }
@@ -2005,6 +2241,10 @@ function mpComputeLocalInput(dt, now, inp) {
   const out = mpZeroInput();
   out.ammoType = G.ammoType;
   out.mineSeq = MP.mineSeq;
+  out.smokeSeq = MP.smokeSeq;
+  out.smokeAim = MP.localTurret;
+  out.smokeDist = G.aimDist;
+  out.trackArmed = !!(p && p.trackArmed);
   out.squad = G.squadCmd;
   out.chase = G.chaseAngle;
   out.turret = MP.localTurret;
@@ -2021,7 +2261,7 @@ function mpComputeLocalInput(dt, now, inp) {
     out.joyActive = true; out.joyX = joy.x; out.joyY = joy.y;
   }
   out.fire = mouse.down || keys.has("Space") || touchFire || (inp ? inp.fire : false);
-  out.repair = keys.has("KeyR") || padRepairHeld;
+  out.repair = keys.has("KeyR") || padRepairHeld || now < MP.repairPulseUntil;
   /* turret aim with the same strong assist as solo */
   const tank = G.tank;
   const settleRange = (dist) => {
@@ -2088,15 +2328,19 @@ function mpGuestPredict(dt, input) {
   const p = G.player;
   if (!p || !MP.pred || p.dead || G.paused || G.endState) return;
   const tank = G.tank;
-  const repairing = input.repair && p.hp < p.maxHp;
+  const repairing = input.repair && !p.trackBroken && p.hp < p.maxHp;
+  const immobilized = p.trackBroken || p.repairing;
+  MP.pred.kx = p.kx || 0; MP.pred.ky = p.ky || 0;
   const boost = (input.boost ? 1.35 : 1) * (repairing ? 0.45 : 1) * (G.weather === "rain" ? 0.94 : 1)
     * terrainFactor(MP.pred.x, MP.pred.y) * slopeFactor(MP.pred.x, MP.pred.y, MP.pred.hull);
   const prevX = MP.pred.x, prevY = MP.pred.y;
   if (input.joyActive && Math.hypot(input.joyX, input.joyY) > 0.12) {
     const want = G.chaseAngle + Math.atan2(input.joyX, -input.joyY);
-    driveStep(MP.pred, tank, dt, { boost, joyWant: want, joyMag: Math.min(1, Math.hypot(input.joyX, input.joyY)) });
+    driveStep(MP.pred, tank, dt, { boost, joyWant: want,
+      joyMag: immobilized ? 0 : Math.min(1, Math.hypot(input.joyX, input.joyY)) });
   } else {
-    driveStep(MP.pred, tank, dt, { boost, throttle: input.throttle, turn: input.turn });
+    driveStep(MP.pred, tank, dt, { boost,
+      throttle: immobilized ? 0 : input.throttle, turn: immobilized ? 0 : input.turn });
   }
   driveCollide(MP.pred, dt, prevX, prevY);
   /* guest prediction: slide against the tanks we can see (host confirms) */
@@ -2145,8 +2389,13 @@ function mpFrame(dt, now, inp) {
       mpSend(MP.hostConn, { t: "input", input });
     }
     mpGuestInterpolate(now);
-    // shells extrapolate between snapshots
+    // shells + grenades extrapolate between snapshots (visual only)
     for (const sh of G.shells) { sh.x += sh.vx * dt; sh.y += sh.vy * dt; }
+    updateGrenades(dt, now);
+    if (G.player && G.player.falling) {
+      G.player.fallT -= dt;
+      if (G.player.fallT <= 0) G.player.falling = false;
+    }
   }
   if (MP.role === "guest" && G.player && G.player.healOver)
     tickHealOver(G.player, dt, now, true, true);

@@ -17,7 +17,7 @@ function drawMinimap(now) {
     }
     /* oasis ponds */
     g.fillStyle = "#3d7d8c";
-    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+    for (const pond of [[150,1180,72,44]]) {
       g.beginPath(); g.ellipse(pond[0] * sx, pond[1] * sy, pond[2] * sx, pond[3] * sy, 0, 0, Math.PI * 2); g.fill();
     }
   } else {
@@ -85,6 +85,22 @@ function drawMinimap(now) {
       g.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(1.2, o.h * sy * 0.42));
     }
   });
+  /* central death crater: dark pit, rocky rim, skull marker */
+  {
+    const cx = CRATER.x * sx, cy = CRATER.y * sy;
+    g.fillStyle = DESERT ? "#8a6a42" : "#5d5240";
+    g.beginPath(); g.arc(cx, cy, CRATER.r * sx, 0, Math.PI * 2); g.fill();
+    g.fillStyle = DESERT ? "#5e4630" : "#3c3428";
+    g.beginPath(); g.arc(cx, cy, CRATER.killR * sx, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#191410";
+    g.beginPath(); g.arc(cx, cy, CRATER.killR * 0.62 * sx, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(255,180,90,0.95)"; g.lineWidth = 1.8;
+    g.setLineDash([4, 3]);
+    g.beginPath(); g.arc(cx, cy, CRATER.r * sx, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = "#ffd9a8"; g.font = "800 10px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText("☠", cx, cy + 3.5);
+  }
   for (const sc of G.scorch) {
     g.fillStyle = "rgba(30,26,20,0.55)";
     g.beginPath(); g.arc(sc.x * sx, sc.y * sy, Math.max(1.6, sc.r * sx), 0, Math.PI * 2); g.fill();
@@ -169,6 +185,15 @@ function drawMinimap(now) {
       }
     }
   }
+  for (const sm of G.smokes) {
+    if (sm.until <= now) continue;
+    g.fillStyle = "rgba(205,208,202,0.55)";
+    g.beginPath(); g.arc(sm.x * sx, sm.y * sy, smokeRadius(sm, now) * sx, 0, Math.PI * 2); g.fill();
+  }
+  for (const gr of G.grenades || []) {
+    g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1.4;
+    g.beginPath(); g.arc(gr.tx * sx, gr.ty * sy, 4.5, 0, Math.PI * 2); g.stroke();
+  }
   for (const d of G.supplyDrops) {
     g.fillStyle = "#ffb45a";
     g.beginPath(); g.arc(d.x * sx, d.y * sy, 4.5, 0, Math.PI * 2); g.fill();
@@ -185,6 +210,10 @@ function drawMinimap(now) {
   for (const b of G.bots) {
     if (b.hp <= 0) continue;
     const ally = mpAllyView(b);
+    if (!ally) {
+      const d0 = dist2(p.x, p.y, b.x, b.y);
+      if (inSmoke(b.x, b.y) && d0 > 170) continue; /* smoke hides them */
+    }
     if (!ally && !b.boss) {
       if (radarDown) continue;
       const d = dist2(p.x, p.y, b.x, b.y);
@@ -244,6 +273,28 @@ function drawMinimap(now) {
     g.fillText("RADAR DOWN", W / 2, 12);
   }
 }
+function localTactical(now) {
+  const p = G.player;
+  if (MP.active && MP.role === "guest" && MP.localCd) {
+    const age = now - MP.localCd.at;
+    return {
+      smokeCd: Math.max(0, MP.localCd.smokeCdRemain - age),
+      specialCd: Math.max(0, MP.localCd.specialCdRemain - age),
+      trackCd: Math.max(0, MP.localCd.trackCdRemain - age),
+      mineCd: Math.max(0, MP.localCd.mineCdRemain - age),
+      trackArmed: !!(p && p.trackArmed),
+      activeMines: MP.localCd.activeMines || 0,
+    };
+  }
+  return {
+    smokeCd: Math.max(0, (p.smokeCdUntil || 0) - now),
+    specialCd: Math.max(0, (p.specialCdUntil || 0) - now),
+    trackCd: Math.max(0, (p.trackCdUntil || 0) - now),
+    mineCd: Math.max(0, (p.mineCdUntil || 0) - now),
+    trackArmed: !!p.trackArmed,
+    activeMines: activeMinesOf(MP.active ? MP.myId : "player"),
+  };
+}
 function updateHud(force) {
   const now = performance.now();
   if (!force && now - G.hudTimer < 100) return;
@@ -266,7 +317,7 @@ function updateHud(force) {
     .map((f) => "<div>" + escapeHtml(f.text) + "</div>").join("");
   $("hudKillFeed").innerHTML = G.killFeed
     .filter((f) => now - f.at < 6500)
-    .map((f) => '<div class="' + (f.mine ? "mine" : "") + '">' + escapeHtml(f.text) + "</div>").join("");
+    .map((f) => '<div class="' + (f.kind || (f.mine ? "mine" : "")) + '">' + escapeHtml(f.text) + "</div>").join("");
   const medalEl = $("hudMedal");
   if (G.medal && now < G.medal.until) {
     medalEl.querySelector(".medal-title").textContent = "🏅 " + G.medal.title;
@@ -289,14 +340,21 @@ function updateHud(force) {
   $("hpFill").style.background = frac > 0.45 ? "linear-gradient(90deg,#5d8a2e,#7fbf3f)"
     : frac > 0.22 ? "linear-gradient(90deg,#c47a1e,#e8a33d)" : "linear-gradient(90deg,#a32e22,#d64541)";
   const shield = Math.max(0, (p.protectUntil - now) / 1000);
-  $("hpText").textContent = p.dead ? "💥 Knocked out — respawn " + Math.max(0, Math.ceil(p.respawnIn)) + "s"
+  $("hpText").textContent = p.dead ? (p.deathCause === "crater" ? "☠ CRATER — respawn " : "💥 Knocked out — respawn ") +
+      Math.max(0, Math.min(99, p.respawnIn)).toFixed(1) + "s"
     : "Armor  " + Math.max(0, Math.round(p.hp)) + " / " + p.maxHp +
       (shield > 0 ? " · 🛡 shield " + shield.toFixed(1) + "s" : "") +
       " · kills " + G.matchKills;
   $("reloadFill").style.width = Math.round((1 - p.reload / RELOAD_SECONDS) * 100) + "%";
-  const ammoHtml = ["ap","he","smoke"].map((a, i) =>
-    '<span class="ammoslot' + (G.ammoType === a ? " sel" : "") + '"><span class="akey">' +
-    (i + 1) + " · " + a.toUpperCase() + '</span><span class="acount">' + G.ammo[a] + "</span></span>").join("");
+  const tac = localTactical(now);
+  const ammoHtml = ["ap","he","smoke","special"].map((a, i) =>
+    '<span class="ammoslot' + (a === "special" ? " specialslot" : "") +
+    (G.ammoType === a ? " sel" : "") + (G.ammo[a] <= 0 ? " empty" : "") +
+    '"><span class="akey">' + (i + 1) + " · " + (a === "special" ? "🟣 AP-X" : a.toUpperCase()) +
+    '</span><span class="acount">' + G.ammo[a] + "</span>" +
+    (a === "special" && tac.specialCd > 0
+      ? '<span class="pips">' + (tac.specialCd / 1000).toFixed(0) + "s cd</span>" : "") +
+    "</span>").join("");
   const minePips = "●".repeat(Math.min(5, Math.max(0, G.mineCount))) +
     "○".repeat(Math.max(0, 5 - G.mineCount));
   $("hudAmmo").innerHTML = ammoHtml +
@@ -306,6 +364,33 @@ function updateHud(force) {
     '<span class="ammoslot"><span class="akey">GUN</span><span class="acount" style="font-size:13px;color:' +
     (p.reload > 0 ? "#ffb45a" : "#b7dd8f") + '">' +
     (p.reload > 0 ? p.reload.toFixed(1) + "s" : "READY") + "</span></span>";
+  const cdText = (ms) => ms > 0 ? (ms / 1000).toFixed(1) + "s" : "READY";
+  $("hudTactical").innerHTML =
+    '<span class="ammoslot' + (tac.smokeCd > 0 ? " cd" : "") + '"><span class="akey">G · 💨 SMOKE</span>' +
+    '<span class="acount" style="font-size:13px">' + cdText(tac.smokeCd) + "</span></span>" +
+    '<span class="ammoslot' + (tac.trackArmed ? " armed" : tac.trackCd > 0 ? " cd" : "") +
+    '"><span class="akey">T · ⛓ TRACK</span><span class="acount" style="font-size:13px">' +
+    (tac.trackArmed ? "ARMED" : cdText(tac.trackCd)) + "</span></span>" +
+    '<span class="ammoslot' + (tac.mineCd > 0 ? " cd" : "") + '"><span class="akey">💣 PLANTED</span>' +
+    '<span class="acount" style="font-size:13px">' + tac.activeMines + "/" + TAC.mineActive +
+    (tac.mineCd > 0 ? " · " + (tac.mineCd / 1000).toFixed(1) + "s" : "") + "</span></span>" +
+    '<span class="ammoslot' + (p.trackBroken ? " armed" : "") + '"><span class="akey">R · TRACKS</span>' +
+    '<span class="acount" style="font-size:13px;color:' + (p.trackBroken ? "#ffb45a" : "#b7dd8f") + '">' +
+    (p.repairing ? "REPAIR " + Math.round(clamp(p.repairT / TAC.repairSecs, 0, 1) * 100) + "%" :
+      p.trackBroken ? "DESTROYED" : "OK") + "</span></span>";
+  const tacStatus = $("tacticalStatus");
+  let statusText = "";
+  if (p.dead && p.deathCause === "crater" && p.respawnIn < 90)
+    statusText = "☠ CRATER — respawning in " + Math.max(0, p.respawnIn).toFixed(1) + "s";
+  else if (p.repairing)
+    statusText = "🔧 REPAIRING TRACKS " + Math.round(clamp(p.repairT / TAC.repairSecs, 0, 1) * 100) +
+      "% — stay still, a hit interrupts";
+  else if (p.trackBroken && !p.dead)
+    statusText = "⚠ TRACKS DESTROYED — press R / X / REPAIR (3.0s repair)";
+  tacStatus.textContent = statusText;
+  tacStatus.classList.toggle("on", !!statusText);
+  $("repairBar").classList.toggle("on", !!p.repairing);
+  $("repairFill").style.width = Math.round(clamp((p.repairT || 0) / TAC.repairSecs, 0, 1) * 100) + "%";
   const arrows = ["↑","↗","→","↘","↓","↙","←","↖"];
   const arrowTo = (x, y) => arrows[((Math.round(
     angleDiff(G.chaseAngle, Math.atan2(y - p.y, x - p.x)) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -326,6 +411,20 @@ function updateHud(force) {
   } else mineWarn.className = "";
   const btnMine = $("btnMine");
   if (btnMine) btnMine.textContent = "MINE ×" + G.mineCount;
+  const setBtn = (id, text, cls) => {
+    const b = $(id);
+    if (!b) return;
+    b.textContent = text;
+    b.classList.toggle("armed", cls === "armed");
+    b.classList.toggle("cd", cls === "cd");
+  };
+  setBtn("btnSmoke", tac.smokeCd > 0 ? "SMOKE " + Math.ceil(tac.smokeCd / 1000) : "SMOKE",
+    tac.smokeCd > 0 ? "cd" : "");
+  setBtn("btnTrack", tac.trackArmed ? "TRACK!" : tac.trackCd > 0 ? "TRACK " + Math.ceil(tac.trackCd / 1000) : "TRACK",
+    tac.trackArmed ? "armed" : tac.trackCd > 0 ? "cd" : "");
+  setBtn("btnSpecial", "AP-X ×" + G.ammo.special, G.ammoType === "special" ? "armed" : tac.specialCd > 0 ? "cd" : "");
+  setBtn("btnRepair", p.repairing ? "FIX " + Math.round(clamp(p.repairT / TAC.repairSecs, 0, 1) * 100) + "%" : "REPAIR",
+    p.trackBroken ? "armed" : "");
   let kitHint = "";
   if (!p.dead && p.healOver) {
     kitHint = "✚ REPAIRING — HP refilling…";
@@ -347,7 +446,7 @@ function updateHud(force) {
   }
   $("kitHint").textContent = kitHint;
   $("kitHint").classList.toggle("healing", !!p.healOver && !p.dead);
-  const playerHidden = !p.dead && (p.hidden ||
+  const playerHidden = !p.dead && (p.hidden || inSmoke(p.x, p.y) ||
     (Math.abs(p.speed || 0) < 30 && now - (p.lastFiredAt || 0) > 2500 && !!coverAt(p.x, p.y)));
   $("hudHidden").classList.toggle("on", !!playerHidden);
   $("hudPad").innerHTML = activePad
@@ -494,14 +593,15 @@ function frame() {
       const prev = padPrevActions;
       const edge = (k) => inp.actions[k] && !prev[k];
       const inBattle = !G.paused && !G.endState;
-      if (inBattle && edge("ammo")) {
-        sfx.ammoSwitch();
-        G.ammoType = G.ammoType === "ap" ? "he" : G.ammoType === "he" ? "smoke" : "ap";
-        say("Ammo: " + G.ammoType.toUpperCase() + " (" + G.ammo[G.ammoType] + " shells)");
-      }
+      if (inBattle && edge("ammo")) cycleAmmo();
       if (inBattle && edge("mine")) tryDeployMine();
-      if (inBattle && edge("repair") && MP.active) {
-        say("Hold X to repair your tank slowly (slower driving, no firing while repairing). Repair stations refill 60% HP over ~2 seconds.");
+      if (inBattle && edge("smoke")) tryThrowSmoke();
+      if (inBattle && edge("track")) tryToggleTrack();
+      if (inBattle && edge("special")) selectAmmo("special");
+      if (inBattle && edge("repair") && G.player && G.player.trackBroken) {
+        tryStartRepair();
+      } else if (inBattle && edge("repair") && MP.active) {
+        say("Hold X to repair your tank slowly (slower driving, no firing while repairing). Repair stations refill 60% HP over ~2 seconds. Broken tracks: tap X for the 3.0s track repair.");
       } else if (inBattle && edge("repair")) {
         const p = G.player;
         const repairable =
@@ -540,6 +640,7 @@ function frame() {
       separateTanks([G.player, ...G.bots,
         ...G.trucks.filter((t) => t.hp > 0).map((t) => Object.assign(t, { immovable: true, hp: t.hp }))]);
       updateShells(dt);
+      updateTacticalSolo(dt, now);
       updateMode(dt, now);
       updateTrackFx(dt);
     } else if (!G.paused) {

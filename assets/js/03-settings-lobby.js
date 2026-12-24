@@ -241,7 +241,7 @@ function drawMapPreview(canvas, map) {
       g.stroke();
     }
     g.fillStyle = "#3d7d8c";
-    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+    for (const pond of [[150,1180,72,44]]) {
       g.beginPath(); g.ellipse(pond[0] * sx, pond[1] * sy, pond[2] * sx, pond[3] * sy, 0, 0, Math.PI * 2); g.fill();
     }
   } else {
@@ -291,6 +291,20 @@ function drawMapPreview(canvas, map) {
   }
   g.fillStyle = desert ? "rgba(62,110,52,0.95)" : "rgba(44,58,32,0.9)";
   for (const t of map.trees) { g.beginPath(); g.arc(t.x * sx, t.y * sy, 1.9, 0, Math.PI * 2); g.fill(); }
+  { /* central death crater */
+    const cx = CRATER.x * sx, cy = CRATER.y * sy;
+    g.fillStyle = desert ? "#8a6a42" : "#5d5240";
+    g.beginPath(); g.arc(cx, cy, CRATER.r * sx, 0, Math.PI * 2); g.fill();
+    g.fillStyle = desert ? "#5e4630" : "#3c3428";
+    g.beginPath(); g.arc(cx, cy, CRATER.killR * sx, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#191410";
+    g.beginPath(); g.arc(cx, cy, CRATER.killR * 0.62 * sx, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(255,180,90,0.95)"; g.lineWidth = 1.6; g.setLineDash([4, 3]);
+    g.beginPath(); g.arc(cx, cy, CRATER.r * sx, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = "#ffd9a8"; g.font = "800 11px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText("☠", cx, cy + 4);
+  }
   for (const z of map.zones) {
     g.strokeStyle = "rgba(255,250,230,0.95)"; g.lineWidth = 1.6;
     g.beginPath(); g.arc(z.x * sx, z.y * sy, z.r * sx, 0, Math.PI * 2); g.stroke();

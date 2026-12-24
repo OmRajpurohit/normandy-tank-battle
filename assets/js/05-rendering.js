@@ -1379,6 +1379,75 @@ const GL3D = (() => {
       }
       return best;
     };
+    /* central death crater: collapsed pit, steep rocky walls, dark floor.
+       Dedicated ring mesh (terrain grid alone is too coarse) sitting just
+       above the elevation profile so shading/collision agree. */
+    {
+      const seg = 64;
+      const rings = [52, 88, 118, 142, 160, 175, 198, 232];
+      const baseCol = desert ? [0.8, 0.68, 0.52] : [0.64, 0.59, 0.5];
+      const ptAt = (ringIdx, i) => {
+        const a = i / seg * Math.PI * 2;
+        let r = rings[ringIdx];
+        if (ringIdx >= 4 && ringIdx <= 6) r += (hash(i * 3.1, ringIdx * 7.3) - 0.5) * 15;
+        else if (ringIdx > 0) r += (hash(i * 2.3, ringIdx * 5.1) - 0.5) * 7;
+        const x = CRATER.x + Math.cos(a) * r, y = CRATER.y + Math.sin(a) * r;
+        let h = terrainHeight(x, y, desert) + 0.85;
+        if (ringIdx >= 3 && ringIdx <= 6) h += (hash(i * 4.7, ringIdx * 3.9) - 0.5) * 4.4;
+        return [x, h, y];
+      };
+      const shadeFor = (h, i, ringIdx) => {
+        const depthF = clamp((h + CRATER.depth) / (CRATER.depth + 9), 0.3, 1.05);
+        const v = (0.4 + 0.62 * depthF) * (0.86 + hash(i * 1.9, ringIdx * 6.1) * 0.28);
+        return [baseCol[0] * v, baseCol[1] * v, baseCol[2] * v, 1];
+      };
+      const centreH = terrainHeight(CRATER.x, CRATER.y, desert) + 0.85;
+      for (let i = 0; i < seg; i++) {
+        const j = (i + 1) % seg;
+        tri("dirt", [CRATER.x, centreH, CRATER.y], ptAt(0, j), ptAt(0, i),
+          shadeFor(centreH, i, 0), [[0.5,0.5],[0.5+Math.cos(j/seg*6.29)/2,0.5+Math.sin(j/seg*6.29)/2],
+          [0.5+Math.cos(i/seg*6.29)/2,0.5+Math.sin(i/seg*6.29)/2]]);
+      }
+      for (let ri = 0; ri < rings.length - 1; ri++) {
+        for (let i = 0; i < seg; i++) {
+          const j = (i + 1) % seg;
+          const mat = ri < 5 && hash(i * 2.7, ri * 4.3) > 0.42 ? "rock" : "dirt";
+          const a = ptAt(ri, i), b = ptAt(ri, j), c = ptAt(ri + 1, j), d = ptAt(ri + 1, i);
+          quad(mat, a, b, c, d, shadeFor((a[1] + d[1]) / 2, i, ri),
+            [i / seg * 14, ri * 0.9, (i + 1) / seg * 14, (ri + 1) * 0.9]);
+        }
+      }
+      disc("soft", CRATER.x, centreH + 1.1, CRATER.y, 118, [0.05, 0.04, 0.03, 0.52], 36);
+      /* broken rocks + debris slabs on rim and inner slope (large, sparse) */
+      const rockCol = desert ? [0.72, 0.6, 0.46, 1] : [0.58, 0.57, 0.53, 1];
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2 + hash(i, 21) * 0.3;
+        const r = CRATER.r + 2 + hash(i, 23) * 34;
+        const x = CRATER.x + Math.cos(a) * r, y = CRATER.y + Math.sin(a) * r;
+        const sz = 13 + hash(i, 27) * 17;
+        rockForm(x, terrainHeight(x, y, desert) - 3, y, sz, sz * 0.55, sz * 0.8,
+          shadeCol(rockCol, 0.85 + hash(i, 29) * 0.3));
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = i / 9 * Math.PI * 2 + 0.35 + hash(i, 31) * 0.4;
+        const r = 104 + hash(i, 33) * 44;
+        const x = CRATER.x + Math.cos(a) * r, y = CRATER.y + Math.sin(a) * r;
+        const sz = 10 + hash(i, 37) * 13;
+        rockForm(x, terrainHeight(x, y, desert) - 2, y, sz, sz * 0.6, sz * 0.85,
+          shadeCol(rockCol, 0.55 + hash(i, 39) * 0.25));
+      }
+      for (let i = 0; i < 8; i++) { /* tilted concrete/rock slabs at the rim */
+        const a = i / 8 * Math.PI * 2 + 0.22;
+        const r = CRATER.r + 14 + hash(i, 41) * 22;
+        const x = CRATER.x + Math.cos(a) * r, y = CRATER.y + Math.sin(a) * r;
+        tfPush([x, terrainHeight(x, y, desert) + 3, y],
+          [Math.cos(a), 0.35, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]);
+        box(desert ? "sandstonePlain" : "concrete", 0, 0, 0,
+          30 + hash(i, 43) * 16, 5, 16 + hash(i, 47) * 8,
+          shadeCol(rockCol, 1.02), 34);
+        tfPop();
+      }
+    }
     /* water: sea (Normandy) / oases (Desert) with foam shore + reeds */
     if (!desert) {
       quad("water",[-900,0.4,196],[3300,0.4,196],[3300,0.4,-800],[-900,0.4,-800],
@@ -1388,7 +1457,7 @@ const GL3D = (() => {
         disc("soft",x,0.85,205+hash(i,7)*26,34+hash(i,5)*30,[1,1,1,0.34],12);
       }
     } else {
-      for (const pond of [[150,1180,86,54],[1235,655,98,56]]) {
+      for (const pond of [[150,1180,86,54]]) {
         disc("dirt", pond[0], 0.55, pond[1], pond[2]*1.16, [0.72,0.62,0.48,1], 26);
         disc("water", pond[0], 1.15, pond[1], pond[2], [0.92,1,1,0.92], 28);
         ringFlat("soft", pond[0], 1.45, pond[1], pond[2]*0.9, pond[2]*1.0, [1,1,1,0.4], 30);
@@ -2059,7 +2128,13 @@ const GL3D = (() => {
     disc("soft", x, baseY+0.9, y, L*0.46, [0,0,0,0.34], 16);
     const ent = opts.ent || null;
     let pitch = ent ? (ent.pitch || 0) : 0, roll = ent ? (ent.roll || 0) : 0;
-    let tossLift = 0;
+    let tossLift = 0, fallSink = 0;
+    if (ent && ent.falling) {
+      const fp = clamp(1 - (ent.fallT || 0) / 0.85, 0, 1);
+      fallSink = fp * fp * 44 * scale;
+      pitch += fp * 0.42;
+      roll += fp * 0.3 * (ent.trackSide || 1);
+    }
     if (ent && ent.tossAt) {
       const tp = (performance.now() - ent.tossAt) / 1150;
       if (tp >= 0 && tp < 1) {
@@ -2069,7 +2144,7 @@ const GL3D = (() => {
       }
     }
     const t0 = tfAt(x, y, hullA, pitch, roll);
-    t0.o[1] += tossLift;
+    t0.o[1] += tossLift - fallSink;
     tfPush(t0.o, t0.x, t0.y, t0.z);
     /* tracks + wheels: tread scroll + wheel spin matched to each
        track's ground travel (left/right differ in turns) */
@@ -2106,10 +2181,13 @@ const GL3D = (() => {
           const a = Math.PI/2 + u / rT;                                        /* rear wrap */
           return [-ex + Math.cos(a)*rT, cyT + Math.sin(a)*rT, a + Math.PI/2];
         };
+        const brokenSide = !!(ent && ent.trackBroken && sd === (ent.trackSide || 1));
         for (let li = 0; li < nLinks; li++) {
+          if (brokenSide && li % 9 >= 6) continue; /* torn gap in the chain */
           const [lx, ly, la] = linkAt(li * pitchL - tread);
           tfLocal([lx, ly, zc], ...rotZ(la));
-          box("track", 0, 0, 0, pitchL*0.88, 2.3*scale, tw, [0.92,0.9,0.86,1], 15);
+          box("track", 0, 0, 0, pitchL*0.88, 2.3*scale, tw,
+            brokenSide ? [0.5,0.36,0.28,1] : [0.92,0.9,0.86,1], 15);
           box("dark", 0, 1.65*scale, 0, pitchL*0.42, 1.25*scale, tw*0.94,
             [0.3,0.29,0.27,1], 12);                                            /* grouser */
           box("dark", 0, -2.1*scale, 0, 2.3*scale, 2.3*scale, 2.7*scale,
@@ -2177,6 +2255,18 @@ const GL3D = (() => {
       /* side skirt hints on heavies */
       if (def.id==="tiger"||def.id==="is2"||opts.boss)
         box(camoMat,0,12*scale,sd*(W/2+3.4*scale),L*0.86,9*scale,1.6,body,40);
+      /* destroyed track: dangling torn chain + scorched exposed wheels */
+      if (ent && ent.trackBroken && sd === (ent.trackSide || 1)) {
+        for (let di = 0; di < 6; di++) {
+          tfLocal([L*0.34 - di*4.6*scale, 9*scale - di*2.1*scale, sd*(W/2+3.2*scale)],
+            ...rotZ(-0.5 - di*0.16));
+          box("track", 0, 0, 0, 5*scale, 2.2*scale, tw*0.92, [0.42,0.3,0.24,1], 12);
+          box("dark", 0, 1.6*scale, 0, 2.2*scale, 1.2*scale, tw*0.86, [0.2,0.18,0.16,1], 10);
+          tfPop();
+        }
+        box("dark", L*0.18, 7*scale, sd*(W/2+4.9*scale), L*0.4, 9*scale, 1.1,
+          [0.14,0.12,0.1,0.92], 16);
+      }
     }
     /* hull: sloped glacis front, tapered deck */
     tapered(camoMat,0,0,10*scale,20*scale,L,W*0.92,L*0.9,W*0.86,-L*0.03,0,body,27);
@@ -2239,7 +2329,7 @@ const GL3D = (() => {
     /* turret (own rotation, recoil offset) */
     const recoil = opts.recoilAt ? Math.max(0, 1-(performance.now()-opts.recoilAt)/260) : 0;
     const tt = tfAt(x, y, turretA, pitch, roll);
-    tfPush([tt.o[0], tt.o[1]+20*scale+tossLift, tt.o[2]], tt.x, tt.y, tt.z);
+    tfPush([tt.o[0], tt.o[1]+20*scale+tossLift-fallSink, tt.o[2]], tt.x, tt.y, tt.z);
     const R = def.turretR*scale;
     const turretH = 13*scale;
     if (def.id==="tiger"||def.id==="panzer4"||def.id==="cromwell") {
@@ -2544,8 +2634,8 @@ const GL3D = (() => {
     for (const b of G.bots) {
       if (b.hp<=0 && !b.boss) {
         /* burning wreck stays briefly via dead tank render */
-        if (b.respawnIn>3.4) buildTank(b.def,b.team,b.x,b.y,b.hull,b.turret,
-          {dead:true,scale:b.scale||1,color:b.color,detail:false});
+        if (b.respawnIn>3.4 || b.falling) buildTank(b.def,b.team,b.x,b.y,b.hull,b.turret,
+          {dead:true,scale:b.scale||1,color:b.color,detail:!!b.falling,ent:b});
         continue;
       }
       if (b.hp<=0) continue;
@@ -2576,22 +2666,67 @@ const GL3D = (() => {
       const b=G.bots.find((x)=>x.id===G.lockTarget.id && x.hp>0);
       if (b && !mpAllyView(b)) outlineTarget=b;
     }
+    /* smoke clouds: quality-gated billboards (shell + grenade) */
+    for (const sm of G.smokes) {
+      if (sm.until <= now) continue;
+      const rr = smokeRadius(sm, now);
+      const remain = (sm.until - now) / 1000;
+      const alpha = clamp(remain / 1.8, 0, 1) * 0.52;
+      const n = qualityLevel() >= 2 ? 9 : qualityLevel() === 1 ? 6 : 4;
+      const gy = elevationAt(sm.x, sm.y);
+      for (let i = 0; i < n; i++) {
+        const a = hash(i * 3.3, sm.x * 0.01) * Math.PI * 2 + now / 9000;
+        const off = (i === 0 ? 0 : rr * (0.24 + hash(i, sm.y * 0.01) * 0.42));
+        const bx2 = sm.x + Math.cos(a) * off + (now / 90 % 26);
+        const by2 = sm.y + Math.sin(a) * off * 0.82;
+        billboard("smoke", bx2, gy + 26 + (i % 3) * 22, by2, rr * 0.52,
+          [0.82, 0.83, 0.8, alpha], a + now / 7000);
+      }
+      billboard("smoke", sm.x, gy + 62, sm.y, rr * 0.44, [0.88, 0.88, 0.85, alpha * 0.8], now / 8000);
+    }
+    /* smoke grenades in flight + landing marker */
+    for (const gr of G.grenades || []) {
+      const gy = elevationAt(gr.x, gr.y);
+      sphere("dark", gr.x, gy + (gr.z || 36), gr.y, 4.2, 4.2, 4.2, 8, 6, [0.3,0.32,0.28,1], 0, 12);
+      billboard("flash", gr.x, gy + (gr.z || 36), gr.y, 7, [0.9,0.92,0.88,0.55], now / 120);
+      ringFlat("glow", gr.tx, elevationAt(gr.tx, gr.ty) + 1.6, gr.ty, 13, 17,
+        [1,1,1,0.55], 26);
+    }
+    /* broken-track smoke + repair progress ring */
+    for (const e of [p, ...G.bots]) {
+      if (!e || e.hp <= 0 || e.dead || !e.trackBroken) continue;
+      const gy = elevationAt(e.x, e.y);
+      if (qualityLevel() > 0)
+        billboard("smoke", e.x, gy + 20, e.y, 15, [0.2,0.18,0.16,0.55], now / 700 + e.x);
+      if (e.repairing) {
+        const prog = clamp(e.repairT / TAC.repairSecs, 0, 1);
+        ringFlat("glow", e.x, gy + 1.8, e.y, 40, 44, [0.55,0.9,0.35,0.35], 36);
+        const dots = Math.max(1, Math.round(prog * 16));
+        for (let i = 0; i < dots; i++) {
+          const a = -Math.PI / 2 + i / 16 * Math.PI * 2;
+          sphere("glow", e.x + Math.cos(a) * 42, gy + 4, e.y + Math.sin(a) * 42,
+            3.2, 3.2, 3.2, 7, 5, [0.62,0.95,0.4,0.95], 0, 10);
+        }
+      }
+    }
     /* shells: tracer + glow */
     for (const sh of G.shells) {
       const z=sh.z||27, sp=Math.hypot(sh.vx,sh.vy)||1;
-      const bx=sh.x-sh.vx/sp*34, by=sh.y-sh.vy/sp*34;
-      const col=sh.ammo==="he"?[1,0.55,0.25,0.95]:sh.ammo==="smoke"?[0.85,0.87,0.85,0.8]:[1,0.86,0.5,0.95];
+      const trailLen = sh.ammo==="special" ? 52 : 34;
+      const bx=sh.x-sh.vx/sp*trailLen, by=sh.y-sh.vy/sp*trailLen;
+      const col=sh.ammo==="special"?[0.72,0.55,1,0.98]:sh.track?[1,0.45,0.2,0.97]:
+        sh.ammo==="he"?[1,0.55,0.25,0.95]:sh.ammo==="smoke"?[0.85,0.87,0.85,0.8]:[1,0.86,0.5,0.95];
       const bd=B("glow");
       const P1=[bx,z,by],P2=[sh.x,z,sh.y];
       const side=vnorm(vcross(camFwd,vsub(P2,P1)));
-      const w=1.7;
+      const w=sh.ammo==="special"?2.7:sh.track?2.1:1.7;
       const Q=(P,s)=>[P[0]+side[0]*w*s,P[1]+side[1]*w*s,P[2]+side[2]*w*s];
       const A=Q(P1,-1),Bp=Q(P1,1),C=Q(P2,1),D=Q(P2,-1);
       const sv=(P,u,v,c)=>bd.vert(P[0],P[1],P[2],0,1,0,u,v,c,camRight,0);
       const tail=[col[0],col[1],col[2],0];
       sv(A,0,0,tail);sv(C,1,1,col);sv(Bp,0,1,tail);
       sv(A,0,0,tail);sv(D,1,0,col);sv(C,1,1,col);
-      billboard("flash",sh.x,z,sh.y,6.5,col,now/60);
+      billboard("flash",sh.x,z,sh.y,sh.ammo==="special"?10:6.5,col,now/60);
     }
     /* particles */
     for (const pt of G.particles) {
@@ -2693,7 +2828,7 @@ const GL3D = (() => {
       if (!blocked) break;
       back*=0.78; height+=34;
     }
-    const groundY=elevationAt(p.x,p.y);
+    const groundY=Math.max(elevationAt(p.x,p.y), -12); /* never sink into the crater */
     const wantPos=[p.x-f.x*back+r.x*shoulder, groundY+height, p.y-f.y*back+r.y*shoulder];
     const lookAhead=mobile?188:224;
     const wantTarget=[p.x+f.x*lookAhead, groundY+13, p.y+f.y*lookAhead];
@@ -3434,7 +3569,7 @@ function drawBattle2D(now) {
       }
     }
     /* oasis ponds (visual; palms cluster around them) */
-    for (const pond of [[150,1180,72,44],[1235,655,84,46]]) {
+    for (const pond of [[150,1180,72,44]]) {
       pushGround(pond[0], pond[1], () => {
         groundEllipse(pond[0], pond[1], pond[2] + 22, pond[3] + 16, "rgba(178,140,92,0.8)");
         groundEllipse(pond[0], pond[1], pond[2] + 9, pond[3] + 7, "rgba(140,116,80,0.85)");
@@ -3764,6 +3899,19 @@ function drawBattle2D(now) {
         ring3(m.x, m.y, 2, 19 + Math.sin(now / 150) * 4, "rgba(255,64,44,0.85)", 3);
     });
   }
+  pushGround(CRATER.x, CRATER.y, () => {
+    groundEllipse(CRATER.x, CRATER.y, CRATER.r + 26, (CRATER.r + 26) * 0.72,
+      DESERT ? "rgba(138,106,66,0.95)" : "rgba(93,82,64,0.95)");
+    groundEllipse(CRATER.x, CRATER.y, CRATER.killR + 12, (CRATER.killR + 12) * 0.72,
+      DESERT ? "rgba(94,70,48,0.98)" : "rgba(60,52,40,0.98)");
+    groundEllipse(CRATER.x, CRATER.y, CRATER.killR * 0.66, CRATER.killR * 0.48,
+      "rgba(18,14,10,0.98)");
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2 + hash2(i, 7) * 0.3;
+      const rx = CRATER.x + Math.cos(a) * (CRATER.r + 4), ry = CRATER.y + Math.sin(a) * (CRATER.r + 4) * 0.92;
+      circle3(rx, ry, 7, 11 + hash2(i, 3) * 9, DESERT ? "#96754e" : "#6e6a60");
+    }
+  });
   groundItems.sort((a, b) => b.depth - a.depth);
   for (const it of groundItems) it.draw();
 
@@ -4772,14 +4920,21 @@ function drawBattle2D(now) {
   /* smoke clouds */
   for (const sm of G.smokes) {
     pushItem(sm.x, sm.y, 30, () => {
+      const rr = smokeRadius(sm, now);
       const drift = (now / 90) % 40;
       for (let i = 0; i < 7; i++) {
         const a = i * 0.9 + now / 3200;
-        circle3(sm.x + Math.cos(a) * sm.r * 0.48 + drift * 0.4, sm.y + Math.sin(a) * sm.r * 0.42,
-          30 + (i % 3) * 17, sm.r * 0.5, i % 2 ? "rgba(196,200,194,0.46)" : "rgba(222,224,216,0.5)");
+        circle3(sm.x + Math.cos(a) * rr * 0.48 + drift * 0.4, sm.y + Math.sin(a) * rr * 0.42,
+          30 + (i % 3) * 17, rr * 0.5, i % 2 ? "rgba(196,200,194,0.46)" : "rgba(222,224,216,0.5)");
       }
-      circle3(sm.x + drift * 0.4, sm.y, 54, sm.r * 0.58, "rgba(232,233,226,0.52)");
-      circle3(sm.x + drift * 0.4, sm.y, 76, sm.r * 0.4, "rgba(238,239,234,0.42)");
+      circle3(sm.x + drift * 0.4, sm.y, 54, rr * 0.58, "rgba(232,233,226,0.52)");
+      circle3(sm.x + drift * 0.4, sm.y, 76, rr * 0.4, "rgba(238,239,234,0.42)");
+    });
+  }
+  for (const gr of G.grenades || []) {
+    pushItem(gr.x, gr.y, 40, () => {
+      circle3(gr.x, gr.y, gr.z || 36, 4.5, "#3a3d34");
+      circle3(gr.tx, gr.ty, 2, 13, "rgba(255,255,255,0.28)");
     });
   }
   /* items + tanks are drawn together below, depth-sorted as one scene,
@@ -5130,7 +5285,8 @@ function drawBattle2D(now) {
     if (b.eliminated && b.hp <= 0) continue;
     const d = depthOf(b.x, b.y, 20);
     if (d < -80 || d > viewDist) continue;
-    const concealed = b.hidden && !mpAllyView(b) && dist2(p.x, p.y, b.x, b.y) > 230;
+    const concealed = !mpAllyView(b) && dist2(p.x, p.y, b.x, b.y) > 170 &&
+      (b.hidden || inSmoke(b.x, b.y));
     tankDraws.push({ depth: d, draw: () => drawTankPov(b.def, b.team, b.x, b.y, b.hull, b.turret, {
       name: b.hp > 0 && !concealed ? b.name + (b.boss || b.human || MP.active ? "" : " · " + b.personality) : undefined,
       hpFrac: b.hp > 0 && !concealed ? b.hp / b.maxHp : undefined,
@@ -5153,7 +5309,8 @@ function drawBattle2D(now) {
   for (const sh of G.shells) {
     const a = [sh.x - sh.vx * 0.05, sh.y - sh.vy * 0.05, 26];
     const b = [sh.x, sh.y, 26];
-    const col = sh.ammo === "smoke" ? "#e8e8e0" : sh.ammo === "he" ? "#ff9a3c" : "#ffe9a8";
+    const col = sh.ammo === "special" ? "#c9a8ff" : sh.track ? "#ff7a3c" :
+      sh.ammo === "smoke" ? "#e8e8e0" : sh.ammo === "he" ? "#ff9a3c" : "#ffe9a8";
     line3(a, b, sh.ammo === "smoke" ? "rgba(220,220,210,0.35)" : "rgba(255,180,80,0.4)", 7.5);
     line3([sh.x - sh.vx * 0.032, sh.y - sh.vy * 0.032, 26], b, col, 3.4);
     circle3(sh.x, sh.y, 26, 4.6, "rgba(255,220,150,0.55)");
@@ -5478,10 +5635,10 @@ function drawBattle2D(now) {
     g.fillStyle = "#fff";
     g.font = "800 " + clamp(W * 0.045, 24, 44) + "px 'Arial Narrow', sans-serif";
     g.textAlign = "center";
-    g.fillText("TANK KNOCKED OUT", W / 2, H * 0.4);
+    g.fillText(p.deathCause === "crater" ? "☠ INTO THE CRATER" : "TANK KNOCKED OUT", W / 2, H * 0.4);
     g.font = "600 18px system-ui, sans-serif";
-    g.fillText(G.mode === "boss" ? "Lives left: " + G.bossLives + " — respawning in " + Math.max(0, Math.ceil(p.respawnIn)) + "s"
-      : "Respawning in " + Math.max(0, Math.ceil(p.respawnIn)) + "s", W / 2, H * 0.4 + 40);
+    g.fillText(G.mode === "boss" ? "Lives left: " + G.bossLives + " — respawning in " + Math.max(0, Math.min(99, p.respawnIn)).toFixed(1) + "s"
+      : "Respawning in " + Math.max(0, Math.min(99, p.respawnIn)).toFixed(1) + "s", W / 2, H * 0.4 + 40);
   }
 }
 
@@ -5499,7 +5656,8 @@ function drawGlOverlay(now) {
   for (const b of G.bots) {
     if (b.hp <= 0) continue;
     const ally = mpAllyView(b);
-    const concealed = b.hidden && !ally && dist2(p.x, p.y, b.x, b.y) > 230;
+    const concealed = !ally && dist2(p.x, p.y, b.x, b.y) > 170 &&
+      (b.hidden || inSmoke(b.x, b.y));
     if (concealed) continue;
     const c = project(b.x, b.y, elevationAt(b.x, b.y) + 52 * (b.scale || 1));
     if (!c || c.x < -60 || c.x > W + 60 || c.y < -40 || c.y > H + 40) continue;
@@ -5518,6 +5676,21 @@ function drawGlOverlay(now) {
     g.fillStyle = ally ? "#7fbf3f" : frac > 0.45 ? "#d64541" : "#ff7a3c";
     g.fillRect(c.x - bw / 2, c.y - 4, bw * frac, 4);
     if (b.carrying) { g.font = "15px system-ui"; g.fillText("💰", c.x, c.y - 30); }
+    if (b.trackBroken) {
+      g.font = "800 14px system-ui, sans-serif";
+      g.fillStyle = "#ffb45a";
+      g.fillText(b.repairing ? "🔧 " + Math.round(clamp(b.repairT / TAC.repairSecs, 0, 1) * 100) + "%" : "⛓✕",
+        c.x, c.y - 32);
+      if (b.repairing) {
+        g.strokeStyle = "rgba(0,0,0,0.6)"; g.lineWidth = 4;
+        g.beginPath(); g.arc(c.x, c.y + 18, 13, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = "#a8e063"; g.lineWidth = 3;
+        g.beginPath();
+        g.arc(c.x, c.y + 18, 13, -Math.PI / 2,
+          -Math.PI / 2 + clamp(b.repairT / TAC.repairSecs, 0, 1) * Math.PI * 2);
+        g.stroke();
+      }
+    }
     if (G.lockTarget && G.lockTarget.id === b.id) {
       const bw2 = 34, bh2 = 30, by2 = c.y + 26, bl = 11;
       g.strokeStyle = "#ff5040"; g.lineWidth = 2.6; g.lineCap = "round";
@@ -5528,6 +5701,16 @@ function drawGlOverlay(now) {
         g.lineTo(c.x + sx2*bw2 - sx2*bl, by2 + sy2*bh2);
       }
       g.stroke();
+    }
+  }
+  { /* crater danger marker */
+    const c = project(CRATER.x, CRATER.y, elevationAt(CRATER.x, CRATER.y) + 78);
+    if (c && dist2(p.x, p.y, CRATER.x, CRATER.y) < 1150) {
+      g.font = "800 17px system-ui, sans-serif"; g.textAlign = "center";
+      g.strokeStyle = "rgba(0,0,0,0.65)"; g.lineWidth = 3.4;
+      g.strokeText("☠ CRATER", c.x, c.y);
+      g.fillStyle = "#ffb45a";
+      g.fillText("☠ CRATER", c.x, c.y);
     }
   }
   /* objective markers: zones / trucks / structures */
@@ -5649,7 +5832,9 @@ function drawGlOverlay(now) {
         g.fillText(label, c.x, c.y - R - 26);
       }
       g.fillStyle = "rgba(0,0,0,0.5)";
-      const rangeLabel = Math.round(G.aimDist / 10) + " m · " + G.ammoType.toUpperCase() +
+      const rangeLabel = Math.round(G.aimDist / 10) + " m · " +
+        (G.ammoType === "special" ? "🟣 AP-X" : G.ammoType.toUpperCase()) +
+        (p.trackArmed ? " · ⛓ TRACK" : "") +
         (elevationAt(p.x, p.y) > 9 ? " · ⛰ high ground" : hullDownFactor(p.x, p.y, aimX, aimY) < 1 ? " · hull-down" : "");
       const rw = g.measureText(rangeLabel).width + 14;
       g.beginPath(); g.roundRect(c.x - rw / 2, c.y + R + 15, rw, 19, 6); g.fill();
@@ -5674,10 +5859,10 @@ function drawGlOverlay(now) {
     g.fillStyle = "#fff";
     g.font = "800 " + clamp(W * 0.045, 24, 44) + "px 'Arial Narrow', sans-serif";
     g.textAlign = "center";
-    g.fillText("TANK KNOCKED OUT", W / 2, H * 0.4);
+    g.fillText(p.deathCause === "crater" ? "☠ INTO THE CRATER" : "TANK KNOCKED OUT", W / 2, H * 0.4);
     g.font = "600 18px system-ui, sans-serif";
-    g.fillText(G.mode === "boss" ? "Lives left: " + G.bossLives + " — respawning in " + Math.max(0, Math.ceil(p.respawnIn)) + "s"
-      : "Respawning in " + Math.max(0, Math.ceil(p.respawnIn)) + "s", W / 2, H * 0.4 + 40);
+    g.fillText(G.mode === "boss" ? "Lives left: " + G.bossLives + " — respawning in " + Math.max(0, Math.min(99, p.respawnIn)).toFixed(1) + "s"
+      : "Respawning in " + Math.max(0, Math.min(99, p.respawnIn)).toFixed(1) + "s", W / 2, H * 0.4 + 40);
   }
 }
 /* battle rendering dispatcher: WebGL 3D first, 2D renderer as fallback */
