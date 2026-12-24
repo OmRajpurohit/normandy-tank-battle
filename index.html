@@ -177,7 +177,7 @@
             <div class="row" style="margin-top:12px">
               <button type="button" class="switch" id="mpAutoBalance" aria-pressed="true"><span class="track"></span>Auto-balance teams at start</button>
             </div>
-            <p class="hint" style="margin-top:10px">Friendly fire is off in Teams mode. Hold <strong>X</strong> (controller) or <strong>R</strong> to repair slowly; repair kits (green cross stations, marked ✚ on the minimap) refill 60% HP over about 2 seconds. Red ⚠ warning = hostile landmine nearby. Everyone needs internet; the host should keep their tab active. Up to 8 human players — AI fill only takes the remaining tank slots.</p>
+            <p class="hint" style="margin-top:10px">Friendly fire is off in Teams mode. Hold <strong>X</strong> (controller) or <strong>R</strong> to repair slowly; repair kits (green cross stations, marked ✚ on the minimap) refill 60% HP over about 2 seconds. Red ⚠ warning = hostile landmine nearby. The host simulates everything — crater falls, smoke, mines, track damage and repairs are host-validated, so nobody can fake a kill. Everyone needs internet; the host should keep their tab active. Up to 8 human players — AI fill only takes the remaining tank slots.</p>
           </div>
         </div>
       </div>
@@ -255,12 +255,14 @@
       <section class="sub-card" aria-label="How to play">
         <h3>How to play</h3>
         <ul class="controls">
-          <li><strong>Controller:</strong> left stick / D-pad drives · right stick aims (aim assist helps) · <strong>RT/R2 or A</strong> fires · <strong>Y</strong> ammo · <strong>B</strong> landmine · hold <strong>X</strong> repair · <strong>LB/RB</strong> squad command · <strong>Start</strong> pause · <strong>Back</strong> scoreboard. The controller <strong>vibrates when your tank is hit</strong>.</li>
-          <li><strong>Keyboard:</strong> <strong>W/S</strong> drive · <strong>A/D</strong> turn · <strong>←/→</strong> turret · <strong>↑/↓</strong> aim range · <strong>Space</strong> fire · <strong>Shift</strong> boost · <strong>1/2/3</strong> ammo · <strong>F</strong> mine · <strong>Z/X/C</strong> squad · <strong>R</strong> repair · <strong>Esc/P</strong> pause · <strong>M</strong> mute. Mouse aims, click fires.</li>
-          <li><strong>Touch:</strong> left joystick drives, tap/drag to aim, FIRE shoots.</li>
+          <li><strong>Controller:</strong> left stick / D-pad drives · right stick aims (aim assist helps) · <strong>RT/R2 or A</strong> fires · <strong>Y</strong> ammo · <strong>B</strong> landmine · <strong>LB</strong> smoke grenade · <strong>RB</strong> track shot · <strong>R3</strong> special AP-X · <strong>X</strong> repair tracks (hold for slow HP repair in multiplayer) · <strong>D-pad ◀/▶</strong> squad command · <strong>Start</strong> pause · <strong>Back</strong> scoreboard. The controller <strong>vibrates when your tank is hit</strong>.</li>
+          <li><strong>Keyboard:</strong> <strong>W/S</strong> drive · <strong>A/D</strong> turn · <strong>←/→</strong> turret · <strong>↑/↓</strong> aim range · <strong>Space</strong> fire · <strong>Shift</strong> boost · <strong>1/2/3/4</strong> ammo (4 = special AP-X) · <strong>G</strong> smoke grenade · <strong>F</strong> mine · <strong>T</strong> track shot · <strong>R</strong> repair tracks · <strong>V</strong> convoy route · <strong>Z/X/C</strong> squad · <strong>Esc/P</strong> pause · <strong>M</strong> mute. Mouse aims, click fires.</li>
+          <li><strong>Touch:</strong> left joystick drives, tap/drag to aim, FIRE shoots, and the SMOKE / TRACK / AP-X / MINE / REPAIR buttons run the tactical kit.</li>
+          <li><strong>☠ Central crater:</strong> both maps have a deep collapsed pit at the centre (marked on the minimap). Drive, get pushed or get blasted into it and your tank is eliminated — respawn after exactly <strong>3.0s</strong> at a safe spawn with full HP, mobility and a spawn shield (in Last Tank Standing / Survival it ends your run; against the boss it costs a life). Use HE, mines, AP-X and ramming near the rim to shove enemies in: <strong>CRATER KILL</strong>.</li>
+          <li><strong>Tactical kit:</strong> <strong>Smoke grenade (G / LB)</strong> arcs to your aim point and blooms into a thick cloud for ~7.5s that blocks sight, aim-assist lock, AI detection and minimap spotting — 12s cooldown. <strong>Special AP-X (4 / R3)</strong> removes exactly <strong>50% of the target's current HP</strong> on a direct hit (600→300, 300→150; it cannot finish a 1-HP tank by itself) — only 3 per life, 8s between shots, strong knockback. <strong>Track shot (T / RB)</strong> arms your next shell as a precision shot: hit the track zone (or get lucky on the hull) and the enemy cannot move until repaired — turret and gun still work. Press <strong>R / X</strong> to repair tracks in exactly <strong>3.0s</strong> standing still; taking a hit or driving interrupts it. Low hull hits can also break tracks by chance. Mines: max 5 planted, 4s between plants.</li>
           <li><strong>Hiding:</strong> stop still beside a stone wall, building, rock, haystack, sandbags or trees — or inside a crater/trench — and you go <strong>HIDDEN</strong>: enemy AI spots you much later and aim assist loses lock. Firing or moving reveals you. Cover blocks shells, so shoot from behind it.</li>
           <li><strong>Operation: Desert Storm:</strong> village, military base, rocky canyon, open dunes and an oil refinery. Sand slows you off-road — desert roads are full speed. Watch for <strong>sandstorms</strong> (short view, weak radar) and shoot the refinery <strong>fuel tanks</strong> from a safe distance: they chain-explode.</li>
-          <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair stations</strong> (glowing ✚, light beam, minimap marker) refill 60% HP over ~2s and respawn on a timer ring. <strong>Landmines are an instant knockout:</strong> an armed hostile mine smashes any tank that drives over it in one blast — full HP, armour and spawn shield do not save you. Friendly mines never trigger on your own team, and mines cannot be planted near spawn points. They blink while arming — green light = friendly, red = hostile, and a red ⚠ HUD warning with direction appears when one is close. Shoot a spotted enemy mine to clear it. Tracks grip: no ice-sliding, pivot turns are slower than moving turns.</li>
+          <li><strong>Ammo &amp; armour:</strong> AP punches armour, HE wrecks structures, smoke blocks vision. Front hits do least, rear hits are criticals. Guns reload in <strong>2 seconds</strong>; green <strong>repair stations</strong> (glowing ✚, light beam, minimap marker) refill 60% HP over ~2s and respawn on a timer ring. <strong>Landmines are an instant knockout:</strong> an armed hostile mine smashes any tank that drives over it in one blast — full HP, armour and spawn shield do not save you. Friendly mines never trigger on your own team, and mines cannot be planted near spawn points. They blink while arming — green light = friendly, red = hostile, and a red ⚠ HUD warning with direction appears when one is close. Shoot a spotted enemy mine to clear it. Tracks grip: no ice-sliding, pivot turns are slower than moving turns. A mine blast also knocks nearby tanks back — near the crater rim that can finish the job.</li>
         </ul>
       </section>
     </div>
@@ -330,10 +332,13 @@
   <div class="hud" id="hudStreak"></div>
   <div class="hud" id="hudBottom">
     <div id="mineWarn" role="alert"></div>
+    <div id="tacticalStatus" role="alert"></div>
     <div id="hpBar"><div id="hpFill" style="width:100%"></div></div>
     <div id="hpText"></div>
+    <div id="repairBar"><div id="repairFill"></div></div>
     <div id="reloadBar"><div id="reloadFill" style="width:100%"></div></div>
     <div id="hudAmmo"></div>
+    <div id="hudTactical"></div>
     <div id="kitHint"></div>
     <div id="hudHidden">🌿 HIDDEN — enemy spotting reduced</div>
   </div>
@@ -344,6 +349,10 @@
     <button type="button" class="touchbtn" id="btnFire">FIRE</button>
     <button type="button" class="touchbtn" id="btnAmmo">AMMO</button>
     <button type="button" class="touchbtn" id="btnMine">MINE</button>
+    <button type="button" class="touchbtn" id="btnSmoke">SMOKE</button>
+    <button type="button" class="touchbtn" id="btnTrack">TRACK</button>
+    <button type="button" class="touchbtn" id="btnSpecial">AP-X</button>
+    <button type="button" class="touchbtn" id="btnRepair">REPAIR</button>
   </div>
 
   <div class="overlay" id="pauseOverlay">
